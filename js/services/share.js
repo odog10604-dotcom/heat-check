@@ -27,8 +27,9 @@ function siteUrl() {
     return (location.host + location.pathname).replace(/\/(index\.html)?$/, '');
   } catch { return ''; }
 }
-/** The same address as a full link, so it is tappable when pasted into a chat. */
-const siteLink = () => { const u = siteUrl(); return u ? 'https://' + u : ''; };
+/** The same address as a full link, so it is tappable when pasted into a chat. Tagged with a fixed campaign (`daily` or
+ *  `quick`) so GA4 can tell visitors who came from a share. The same for everyone: it never identifies the sharer. */
+const siteLink = (campaign) => { const u = siteUrl(); return u ? `https://${u}/?utm_source=share&utm_medium=social&utm_campaign=${campaign}` : ''; };
 
 // ------------------------------------------------------------------ the rack scale (shared by text, card and results)
 /** Points scored at each of the five racks (0-6 each: four 1-point balls and a 2-point money ball). */
@@ -76,7 +77,7 @@ export function shareText(r, info = {}) {
     //   🔥 4-DAY STREAK                 (from 2 days)
     //   Can you beat me? https://…
     // Beating it: 🏆 FULL COURT ✓ / I beat today's challenge. Can you?
-    const res = distanceResult(r.stage || 0), shots = r.makes || 0, streak = info.streak || 0, link = siteLink();
+    const res = distanceResult(r.stage || 0), shots = r.makes || 0, streak = info.streak || 0, link = siteLink('daily');
     const head = r.completed ? '🏆 FULL COURT ✓' : shots ? `📏 ${res.line} · ${shots} ${shots === 1 ? 'SHOT' : 'SHOTS'}${info.newBest ? ' · NEW BEST' : ''}` : '🧱 MISSED THE LAYUP';
     return [
       `🏀 ${GAME.title} DAILY${d ? ` #${d.number}` : ''}`,
@@ -91,7 +92,7 @@ export function shareText(r, info = {}) {
     `🏀 ${GAME.title} ${d ? `Daily #${d.number} ` : ''}— ${r.score}/30${info.newBest ? ' (new best!)' : ''}`,
     rackPoints(r).map((p, i) => RACK_SCALE[rackLevel(p, rackMax(r)[i])].emoji).join(''),
     `⭐${r.perfects} 💰${r.moneyMade}/5 ⚡${r.bestStreak} ${r.maxHeat ? '🔥'.repeat(r.maxHeat) : '🧊'}`,
-    siteLink(),
+    siteLink(d ? 'daily' : 'quick'),
   ].filter(Boolean).join('\n');
 }
 

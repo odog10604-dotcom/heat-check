@@ -36,6 +36,10 @@ Recommended GA4 settings: **Admin → Data streams → Enhanced measurement**: t
 - Consent defaults: `ad_storage`, `ad_user_data` and `ad_personalization` are **denied**; Google signals and ad personalisation are off. `analytics_storage` is granted, so GA4 sets its usual first-party `_ga` cookies; nothing else is added.
 - **Still open:** EU/UK visitors need consent before analytics cookies. There is no consent banner yet (it would be new UI). Until there is one, either accept that risk for the soft launch or limit GA4 to regions that don't require it (GA4 Admin → Data collection → regional settings).
 
+### Visitors from shares
+
+Shared text links carry `utm_source=share&utm_medium=social` and `utm_campaign=daily` or `quick` (`siteLink` in `share.js`). In GA4 they show up under session campaign. The tags are the same for everyone, so they count visitors from shares but never identify who shared. The address drawn on the image card stays clean; someone who types it in from there arrives untagged.
+
 ### If GA4 is unavailable
 
 `gtag.js` is injected after the page's `load` event, so it never delays first paint or game start. Events queue in `window.dataLayer` until it arrives. If it is blocked (ad blocker, network), the queue just sits there. Every call is wrapped so a failure is swallowed, and a sink that throws is skipped. Tested: games complete normally with `gtag.js` blocked, with `gtag` throwing on every call, and with no ID at all.
