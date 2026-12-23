@@ -1,0 +1,26 @@
+/* Text pages (/about, /how-to-play, /privacy, /contact). Standalone: the game's style.css locks scrolling. */
+:root { --ink: #2b1e3a; --cream: #fff6e0; --hot: #ff7a1a; --hot2: #e83f5b; --gold: #ffd23f;
+  --font: "Arial Rounded MT Bold", "Nunito", "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: linear-gradient(180deg, #4a2f5f, var(--ink) 420px) var(--ink); color: var(--ink); font: 17px/1.6 "Nunito", "Segoe UI", system-ui, sans-serif;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 14px calc(18px + env(safe-area-inset-bottom, 0px)); overflow-wrap: break-word; }
+header { text-align: center; }
+.logo { display: inline-block; font: 900 clamp(34px, 9vw, 52px)/1 var(--font); text-decoration: none; transform: rotate(-3deg); color: var(--hot); filter: drop-shadow(0 5px 0 var(--ink)); }
+.logo span { -webkit-text-stroke: 8px var(--ink); paint-order: stroke fill; }
+.logo span:first-child { color: var(--gold); }
+main { max-width: 720px; margin: 18px auto; background: var(--cream); border: 4px solid var(--ink); border-radius: 26px; box-shadow: 0 9px 0 rgba(0,0,0,.45); padding: clamp(16px, 5vw, 34px); }
+h1, h2, h3 { font-family: var(--font); font-weight: 900; line-height: 1.2; margin: 1.5em 0 .4em; }
+h1 { font-size: clamp(28px, 7vw, 38px); margin-top: 0; } h2 { font-size: 23px; } h3 { font-size: 18px; color: #b3253f; }
+p, ul, ol { margin: .6em 0; } ul, ol { padding-left: 1.4em; } li { margin: .35em 0; }
+.lede { font-weight: 700; font-size: 1.1em; }
+main a { color: #9c2038; font-weight: 700; }
+code { background: #f1e4c4; border-radius: 5px; padding: 1px 5px; font-size: .88em; }
+.mail { font: 900 clamp(18px, 5vw, 24px) var(--font); }
+.table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 2px solid #eadbb8; } td:first-child { font-weight: 700; }
+.play { text-align: center; margin: 30px 0 8px; }
+main .play a { display: inline-block; font: 900 20px var(--font); color: #fff; background: linear-gradient(180deg, #e0600a, var(--hot2)); border: 4px solid var(--ink); border-radius: 22px; padding: 13px 26px; box-shadow: 0 7px 0 var(--ink); text-decoration: none; }
+footer nav { display: flex; flex-wrap: wrap; justify-content: center; }
+footer a { color: #fff; padding: 10px 12px; font-weight: 700; font-size: 15px; }
+footer a[aria-current] { color: var(--gold); text-decoration: none; }
+a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }

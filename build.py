@@ -14,7 +14,12 @@ the build:
     dist/site/...                icons and the link-preview image (stable addresses: other sites keep copies)
     dist/sw.js                   offline play (see OFFLINE below)
     dist/robots.txt, sitemap.xml, 404.html
-    dist/_headers                cache + security headers (Netlify / Cloudflare Pages format; adapt for other hosts)
+    dist/about/, how-to-play/, privacy/, contact/   static text pages, from pages/*.html
+    dist/ads.txt                 only when "adsensePublisherId" is set in site.json
+    dist/_headers                cache + security headers (Netlify / Cloudflare Pages format)
+
+It also writes vercel.json in the SOURCE folder (same headers, plus redirects). Vercel reads it before it runs this
+script, so it has to be committed: run the build and commit vercel.json whenever headers() or site.json change.
 
 Upload the contents of dist/. Old build folders can stay online for players mid-game and be deleted later.
 
@@ -27,6 +32,10 @@ ANALYTICS: the Google Analytics 4 measurement id comes from the GA4_MEASUREMENT_
 Vercel: Project Settings > Environment Variables, then redeploy), or else from "ga4" in site.json. It is written into
 dist/index.html only, as <meta name="hc-ga4">; without it analytics is off. The source folder never gets it, so local
 development never sends anything. See docs/ANALYTICS.md.
+
+TEXT PAGES: pages/<name>.html is the text of one page; its first line is a comment holding {"title", "description"}.
+It is served at /<name> with no scripts, and listed in the sitemap. {{contact}} becomes "contactEmail" from site.json
+and {{updated}} "privacyUpdated". They exist only in dist/, so the home screen links to them are dead on serve.py.
 
 Until "url" is set in site.json the build still works, but leaves out everything that needs a full address:
 the canonical link, og:url, the preview image and the sitemap.
@@ -50,6 +59,8 @@ DIST = ROOT / 'dist'
 SOURCES = ['css', 'js']
 HEAD_OPEN = '<!-- site:head (written by build.py from site.json: edit site.json, not this block) -->'
 HEAD_CLOSE = '<!-- /site:head -->'
+PAGES = ['about', 'how-to-play', 'privacy', 'contact']       # order = the link order on every page
+PAGE_LINKS = {'about': 'About', 'how-to-play': 'How to Play', 'privacy': 'Privacy', 'contact': 'Contact'}
 ICONS = ['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']
 
 
@@ -146,11 +157,114 @@ def write_if_changed(path, text):
     return False
 
 
+def headers():
+    """Cache + security headers, written once for every host. `path` ends in /* for "everything under here"."""
+    no_cache = [('Cache-Control', 'no-cache')]
+    return [
+        ('/*', [('X-Content-Type-Options', 'nosniff'), ('Referrer-Policy', 'strict-origin-when-cross-origin')]),
+        *[(p, no_cache) for p in ['/', '/index.html', '/version.json', '/sw.js'] + [f'/{n}' for n in PAGES]],
+        ('/manifest.webmanifest', no_cache + [('Content-Type', 'application/manifest+json')]),
+        ('/region.json', [('Cache-Control', 'no-store')]),
+        ('/site/*', [('Cache-Control', 'public, max-age=86400')]),
+        ('/v-*', [('Cache-Control', 'public, max-age=31536000, immutable')]),
+    ]
+
+
+def netlify_headers():
+    return '# Cache + security headers (Netlify / Cloudflare Pages syntax). Vercel uses vercel.json instead.\n' + ''.join(
+        f'{path}\n' + ''.join(f'  {k}: {v}\n' for k, v in hs) for path, hs in headers())
+
+
+def region_rewrites(site):
+    """/region.json answers with the analytics rule for the visitor's country (js/services/region.js). Vercel adds the country
+    header itself, from the connection. The visitor's own country is not sent to the page. No file may be called
+    dist/region.json: files win over rewrites. Hosts without this answer 404, which means: analytics off."""
+    to = lambda rule, **has: {'source': '/region.json', **({'has': [{'type': 'header', 'key': 'x-vercel-ip-country', **has['match']}]} if has else {}), 'destination': f'/region/{rule}.json'}
+    codes = site.get('analyticsOnByDefault', [])
+    if not all(re.fullmatch(r'[A-Z]{2}', c) for c in codes):
+        sys.exit('build.py: "analyticsOnByDefault" in site.json must be a list of two-letter country codes')
+    return [to('on', match={'value': c}) for c in codes] + [to('ask', match={}), to('unknown')]
+
+
+def vercel_config(site):
+    source = lambda p: '/v-:build/(.*)' if p == '/v-*' else p.replace('/*', '/(.*)')
+    cfg = {
+        '$schema': 'https://openapi.vercel.sh/vercel.json',
+        'framework': None, 'installCommand': '', 'buildCommand': 'python3 build.py', 'outputDirectory': 'dist',
+        'trailingSlash': False,
+        'headers': [{'source': source(p), 'headers': [{'key': k, 'value': v} for k, v in hs]} for p, hs in headers()],
+    }
+    cfg['rewrites'] = region_rewrites(site)
+    if site['url']:
+        cfg['redirects'] = [{'source': '/:path*', 'has': [{'type': 'host', 'value': h}], 'destination': f'{site["url"]}/:path*', 'permanent': True}
+                            for h in site.get('oldHosts', [])]
+    return json.dumps(cfg, indent=2) + '\n'
+
+
+def contact_html(site):
+    """A mail link once there is a real address; until then the placeholder, as plain text."""
+    e = escape((site.get('contactEmail') or 'CONTACT_EMAIL').strip(), quote=True)
+    return f'<a href="mailto:{e}">{e}</a>' if '@' in e else e
+
+
+def text_page(site, name, folder):
+    raw = (ROOT / 'pages' / f'{name}.html').read_text()
+    m = re.match(r'<!--\s*(\{.*?\})\s*-->\n', raw)
+    if not m:
+        sys.exit(f'build.py: pages/{name}.html must start with <!-- {{"title": ..., "description": ...}} -->')
+    info, a = json.loads(m[1]), lambda v: escape(str(v), quote=True)
+    body = raw[m.end():].replace('{{contact}}', contact_html(site)).replace('{{updated}}', escape(site.get('privacyUpdated', '')))
+    url, title = site['url'], f'{info["title"]} — {site["name"]}'
+    img = site['shareImage']
+    nav = ' '.join(f'<a href="/{n}"{" aria-current=page" if n == name else ""}>{PAGE_LINKS[n]}</a>' for n in PAGES) + ' <a href="/?privacy">Privacy settings</a>'
+    absolute = f'''<link rel="canonical" href="{a(url)}/{name}">
+<meta property="og:url" content="{a(url)}/{name}">
+<meta property="og:image" content="{a(url)}/{a(img["path"])}">
+<meta property="og:image:alt" content="{a(img["alt"])}">
+<meta name="twitter:card" content="summary_large_image">
+''' if url else ''
+    return f'''<!doctype html>
+<html lang="{a(site["lang"])}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{escape(title)}</title>
+<meta name="description" content="{a(info["description"])}">
+<meta name="theme-color" content="{a(site["themeColor"])}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{a(site["name"])}">
+<meta property="og:title" content="{a(title)}">
+<meta property="og:description" content="{a(info["description"])}">
+{absolute}<link rel="icon" href="/site/favicon.ico" sizes="48x48">
+<link rel="icon" href="/site/favicon.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/site/apple-touch-icon.png">
+<link rel="stylesheet" href="/{folder}/css/pages.css">
+</head>
+<body>
+<header><a class="logo" href="/" aria-label="{a(site["name"])} Play the game"><span>HEAT</span> <span>CHECK!</span></a></header>
+<main>
+{body}<p class="play"><a href="/">Play Heat Check!</a></p>
+</main>
+<footer><nav aria-label="Site">{nav}</nav></footer>
+</body>
+</html>
+'''
+
+
+def ads_txt(site):
+    """ads.txt for AdSense, or '' when no publisher id is set."""
+    pub = re.sub(r'^ca-', '', (site.get('adsensePublisherId') or '').strip())
+    if pub and not re.fullmatch(r'pub-\d{16}', pub):
+        sys.exit(f'build.py: "adsensePublisherId" {pub!r} in site.json is not of the form pub-0000000000000000')
+    return f'google.com, {pub}, DIRECT, f08c47fec0942fa0\n' if pub else ''
+
+
 def sync_source(site):
-    """Keep the source folder's own copies (no public address) in step with site.json."""
+    """Keep the source folder's own copies (no public address) and vercel.json in step with site.json."""
     changed = [p.name for p, text in (
         (ROOT / 'index.html', with_head((ROOT / 'index.html').read_text(), head_block(site, ''))),
         (ROOT / 'manifest.webmanifest', manifest(site)),
+        (ROOT / 'vercel.json', vercel_config(site)),
     ) if write_if_changed(p, text)]
     if changed:
         print(f'updated from site.json: {", ".join(changed)}')
@@ -158,7 +272,7 @@ def sync_source(site):
 
 def build_id():
     h = hashlib.sha1()
-    files = sorted(p for d in SOURCES + ['site'] for p in (ROOT / d).rglob('*') if p.is_file() and p.name != '.DS_Store')
+    files = sorted(p for d in SOURCES + ['site', 'pages'] for p in (ROOT / d).rglob('*') if p.is_file() and p.name != '.DS_Store')
     for p in files + [ROOT / 'index.html', ROOT / 'site.json']:
         h.update(str(p.relative_to(ROOT)).encode())
         h.update(p.read_bytes())
@@ -220,6 +334,10 @@ def main():
         shutil.copytree(ROOT / d, DIST / folder / d, ignore=shutil.ignore_patterns('.DS_Store'))
     shutil.copytree(ROOT / 'site', DIST / 'site', ignore=shutil.ignore_patterns('.DS_Store'))
 
+    (DIST / 'region').mkdir()
+    for rule in ('on', 'ask', 'unknown'):
+        (DIST / 'region' / f'{rule}.json').write_text(json.dumps({'analytics': rule}) + '\n')
+
     ga4 = ga4_id(site)
     html = with_head((ROOT / 'index.html').read_text(), head_block(site, url, ga4))
     for ref in ('href="css/style.css"', 'src="js/boot.js"', 'src="js/main.js"'):
@@ -242,30 +360,19 @@ def main():
     (DIST / 'robots.txt').write_text('User-agent: *\nAllow: /\n' + (f'Sitemap: {url}/sitemap.xml\n' if url else ''))
     if url:
         (DIST / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                          f'  <url><loc>{escape(url)}/</loc></url>\n</urlset>\n')
+                                          + ''.join(f'  <url><loc>{escape(url)}/{n}</loc></url>\n' for n in [''] + PAGES) + '</urlset>\n')
+    for n in PAGES:                               # /about is about/index.html: served at that address by every host
+        (DIST / n).mkdir()
+        (DIST / n / 'index.html').write_text(text_page(site, n, folder))
+    ads = ads_txt(site)
+    if ads:
+        (DIST / 'ads.txt').write_text(ads)
     (DIST / 'version.json').write_text(json.dumps({'build': build}) + '\n')
-    (DIST / '_headers').write_text("""# Cache + security headers (Netlify / Cloudflare Pages syntax).
-/
-  Cache-Control: no-cache
-/index.html
-  Cache-Control: no-cache
-/version.json
-  Cache-Control: no-cache
-/sw.js
-  Cache-Control: no-cache
-/manifest.webmanifest
-  Cache-Control: no-cache
-  Content-Type: application/manifest+json
-/site/*
-  Cache-Control: public, max-age=86400
-/v-*
-  Cache-Control: public, max-age=31536000, immutable
-/*
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-""")
+    (DIST / '_headers').write_text(netlify_headers())
     size = sum(p.stat().st_size for p in DIST.rglob('*') if p.is_file())
     print(f'built dist/  build {build}  {size / 1024:.0f} KB  offline {"on" if offline else "off"}  analytics {ga4 or "off (no GA4_MEASUREMENT_ID)"}')
+    if '@' not in (site.get('contactEmail') or ''):
+        print('note: "contactEmail" in site.json is still a placeholder: /contact and /privacy show CONTACT_EMAIL')
     if not url:
         print('note: "url" in site.json is empty, so the canonical link, og:url, the link-preview image and sitemap.xml were left out')
 

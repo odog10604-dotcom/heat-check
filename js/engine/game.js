@@ -162,12 +162,33 @@ export class Contest {
     this.lastRelease = { pos, tier, err, chance, time: this.time };
     this.jumpAtRelease = mp.jump;
     this.pending = { tier, err, pos, wall, money: this.isMoney };
+    this.lockOfficial(at);
     const ball = this.buildBall(tier, err, this.isMoney, this.heatLevel >= 3); ball.heat = this.heatLevel; ball.trail = [];
     this.balls.push(ball);
     this.held = null; this.emote = null;
     play('release');
     this.mod.fire('release', { shot: this.shot, pos });   // the outcome is deliberately not passed: nothing may reveal it before the rim
     this.setPhase('flight');
+  }
+
+  /**
+   * The official Daily is settled at RELEASE, not when the ball lands: if this shot ends the run, hand the result over now
+   * so it is saved before anyone can quit, reload or close the tab on it. The shot has already been judged; this only
+   * counts it, through the same rules, on a view of the run (`end`), so the live run, the HUD and the animation still
+   * learn nothing until the rim. Other runs are handed over in advance(), when the last shot has landed.
+   */
+  lockOfficial(at) {
+    if (!this.distance || this.mode !== 'daily' || this.practice || this.decided) return;
+    const { tier, money, err, pos, wall } = this.pending, end = Object.create(this);   // reads fall through to the run, writes stay on `end`
+    end.shots = this.shots.concat({ tier, money, err, pos, wall });
+    end.lastTs = Math.max(this.lastTs, at);                                            // a run can't end before its last shot (verifyRun checks)
+    rules.applyOutcome(this.cfg, end, tier, this.shot);
+    if (end.isOver) this.decide(end.stats());
+  }
+  /** The run's result is final: keep it and hand it over, once. */
+  decide(result) {
+    this.decided = result;
+    try { if (this.onDecided) this.onDecided(result); } catch (err) { console.warn('[decided]', err); }
   }
 
   /**
@@ -346,14 +367,13 @@ export class Contest {
   get feet() { return this.distance ? madeDistance(this.makes) : 0; }
 
   advance() {
-    const over = this.isOver;
+    const over = !!this.decided || this.isOver;
     this.shot++;
     this.dirty = true;
     if (over) {
-      // The run is decided the moment its last shot lands: hand the result over NOW (so an official Daily is saved before
-      // the celebration plays, and can't be thrown away by quitting during it). onDone follows after the finish beat.
-      this.decided = this.stats();
-      try { if (this.onDecided) this.onDecided(this.decided); } catch (err) { console.warn('[decided]', err); }
+      // Hand the result over before the celebration plays. An official Daily already did, at release (lockOfficial).
+      // onDone follows after the finish beat, with the same result.
+      if (!this.decided) this.decide(this.stats());
       this.setPhase('finish');
       if (this.distance && this.makes >= this.total) this.beatDaily();
       this.mod.fire('end', { score: this.score });
@@ -436,7 +456,7 @@ export class Contest {
         this.meterPos = pos; this.zoneT = this.t; this.updateHeld(meterPose(pos, this.baseTarget));
         break;
       }
-      case 'flight': if (this.t > 3) { if (this.pending) this.resolve('miss', 'long'); else this.setPhase('settle'); } break;   // watchdog
+      case 'flight': if (this.t > 3) { if (this.pending) this.resolve(this.decided ? this.pending.tier : 'miss', 'long'); else this.setPhase('settle'); } break;   // watchdog (a locked result stands)
       case 'settle': if (this.t >= cfg.timing.settle + this.settleExtra) this.advance(); break;
       case 'finish': if (this.t >= cfg.timing.finish + (this.finishExtra || 0)) { this.setPhase('done'); this.dispose(); this.onDone && this.onDone(this.decided || this.stats()); } break;
     }

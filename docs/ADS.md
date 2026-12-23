@@ -42,7 +42,7 @@ Adding a placement is one entry in `PLACEMENTS` plus a container and a `show()` 
 - **A break can't hang the game:** it is abandoned after 30 seconds, and any provider error resolves as "not shown".
 - **No layout shift:** a banner's exact box is reserved before the provider is asked for an ad. If no ad comes back, the box is removed.
 - **Every slot is labelled "Advertisement".**
-- **Off by default:** needs both a provider and the `ads` flag. Consent should gate the same switch (`enabled` in `createAds`).
+- **Off by default:** needs a provider, the `ads` flag and `consent.ads()` (`js/services/consent.js`, false until a CMP reports consent).
 
 ## Mobile layout
 
@@ -50,7 +50,7 @@ Measured with placeholder ads (`?ads=demo`) by playing games through the real UI
 
 | Screen | Home (`menu`) | Results (`results`) | Notes |
 | --- | --- | --- | --- |
-| 375×812 phone | 320×50 under the buttons | 320×100 under the card, no scrolling, on both Quick Play and the taller Daily card | Buttons move up 84 px into open scene. The sound button moves up into the gap between the buttons and the banner. |
+| 375×812 phone | 320×50 under the buttons | 320×100 under the card, no scrolling, on both Quick Play and the taller Daily card | Buttons move up 84 px into open scene. The sound button and the text-page links move up into the gap between the buttons and the banner. |
 | 320×568 small phone | none | none | No standard unit fits 288 px of usable width, and the home screen has no spare height. Layout is identical to no-ads. |
 | 844×390 landscape phone | none (`minViewportH: 640`) | 320×50 below the fold | The card already fills the screen, so the banner is reached by scrolling. "Play again" does not move. |
 | 1280×800 desktop | 728×90 | 320×100 | 300×250 only appears when there are 268 px free under the card (tall windows). |
@@ -81,7 +81,7 @@ const myProvider = {
 Then, in `js/services/index.js`:
 
 ```js
-const ads = createAds({ provider: myProvider, enabled: () => flags.on('ads') && hasConsent() });
+const ads = createAds({ provider: myProvider, enabled: () => flags.on('ads') && consent.ads() });   // already wired; consent.setAds(true) comes from the CMP
 ```
 
 No other file changes. Before doing this:
@@ -102,6 +102,6 @@ One event, `ad_shown` (`placement`, `kind`, `w`, `h`), fires when something actu
 
 ## Not done
 
-- No provider, consent flow, or CSP changes.
+- No provider, ads CMP (use Google's Privacy & messaging), or CSP changes. `ads.txt` is written once `adsensePublisherId` is set in `site.json`.
 - No rewarded ads. They need a reward worth having, and nothing in this game should be buyable with attention.
 - Never tested on a real phone, or with a real ad that loads slowly or resizes itself.

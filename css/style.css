@@ -283,3 +283,14 @@ html, body { -webkit-touch-callout: none; }
 .gold-burst i.star { width: 22px; height: 22px; margin: -11px; border: 0; border-radius: 0; background: linear-gradient(135deg, #fff1a8, #e0a21c); filter: drop-shadow(0 0 2px #6e4a0c); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
 @keyframes goldfly { 0% { transform: translate(0, 0) scale(.4) rotate(0); opacity: 0; } 12% { opacity: 1; }
   100% { transform: translate(var(--x), calc(var(--y) + 60px)) scale(1) rotate(260deg); opacity: 0; } }
+
+/* Home: links to the text pages, on the sound button's line. Out of the flow, so the buttons, the banner and the sound
+   button stay where they are. With the menu banner showing, both move up into the gap above it. */
+#home-links { position: absolute; left: 60px; right: 60px; bottom: calc(15px + var(--safe-b)); height: 34px; display: flex; justify-content: center; pointer-events: none; }
+#home-links a { pointer-events: auto; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 700; color: #fff; text-decoration: none; white-space: nowrap; text-shadow: 0 1px 2px var(--ink), 0 0 6px var(--ink); }
+#home-links a:hover, #home-links a:focus-visible { text-decoration: underline; }
+body.ad-menu #home-links { bottom: calc(21px + var(--safe-b) + var(--ad-menu-h, 0px) + 6px); }
+@media (max-width: 400px) { #home-links { left: 8px; right: 56px; justify-content: space-evenly; } #home-links a { padding: 0 3px; font-size: 11px; } }
+@media (max-width: 355px) { #home-links a[href="/contact"] { display: none; } }   /* no room: every text page links to it */
+@media (max-height: 640px) { #home-links { bottom: calc(2px + var(--safe-b)); height: 32px; } }
+@media (max-height: 520px) { .home-btns { padding-bottom: 28px; } }

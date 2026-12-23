@@ -12,7 +12,7 @@ import { reportError, BUILD } from './telemetry.js';
 
 const int = (v, lo, hi, d = lo) => (Number.isFinite(+v) ? Math.max(lo, Math.min(hi, Math.round(+v))) : d);
 
-export function createHttpServices({ api, player, local, flags, fetchFn }) {
+export function createHttpServices({ api, player, local, flags, fetchFn, allowed = () => true }) {
   const base = api.replace(/\/+$/, ''), game = `/games/${GAME.id}`;
   const doFetch = fetchFn || ((...a) => fetch(...a));
 
@@ -32,6 +32,7 @@ export function createHttpServices({ api, player, local, flags, fetchFn }) {
 
   // ---------------------------------------------------------------- daily
   let served = null;   // the server's challenge, once we have it
+  const accepted = new Set();   // dates whose result the server has taken
   function cleanDef(d) {
     if (!d || typeof d !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return null;
     if (!MAPS.some((m) => m.id === d.mapId)) return null;                              // content this build doesn't have
@@ -49,6 +50,8 @@ export function createHttpServices({ api, player, local, flags, fetchFn }) {
     },
     myResult: (date) => local.daily.myResult(date),
     history: (date, n) => local.daily.history(date, n),             // the device's copy of past official results
+    saved: (date) => accepted.has(date) || local.daily.saved(date),   // held by the server or by the device
+    contested: () => false,                                         // the server decides which attempt counts
     async begin(def) {
       try {
         const r = await call('POST', `${game}/daily/${def.date}/attempts`, { playerId: player.id });
@@ -61,6 +64,7 @@ export function createHttpServices({ api, player, local, flags, fetchFn }) {
       if (!attempt.official || !attempt.token) return mine;
       try {
         const r = await call('POST', `${game}/daily/${def.date}/results`, { playerId: player.id, name: player.name, token: attempt.token, run: result.record });
+        if (r.accepted) accepted.add(def.date);
         return { official: true, accepted: !!r.accepted, score: int(r.score, 0, 99, result.score), rank: r.rank == null ? null : int(r.rank, 1, 1e9), total: r.total == null ? null : int(r.total, 0, 1e9) };
       } catch (err) { reportError('daily', err); return { ...mine, pending: true }; }
     },
@@ -80,6 +84,7 @@ export function createHttpServices({ api, player, local, flags, fetchFn }) {
   const queue = [];
   function flush() {
     if (!queue.length) return;
+    if (!allowed()) { queue.length = 0; return; }                    // opted out while these were waiting: never sent
     const body = JSON.stringify({ game: GAME.id, playerId: player.id, sessionId: player.sessionId, events: queue.splice(0, 50) });
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(base + '/events', new Blob([body], { type: 'application/json' }))) return;

@@ -22,7 +22,7 @@ This works because the game is deterministic. Given the tuning, a seed and 25 re
 | Challenge id, number, map, modifier | Built-in schedule from the date | **Server**, from its own schedule |
 | Seed for the zone's motion | Hash of the date (public, predictable) | **Server.** May stay shared so everyone sees the same zone motion. |
 | Seed for the dice | Same stream as the zone seed | **Server, per attempt** (recommended; see below) |
-| Whether a run is the official one | First finished run on this device | **Server**: one attempt token per player per day |
+| Whether a run is the official one | First run decided on this device (at the release that ends it). Not a lock: tabs releasing within milliseconds are settled by whichever write is kept, and a kept result without a `runId` is never replaced by another distance run | **Server**: one accepted result per player per day |
 | Rules version and tuning | `GAME.rules` + tuning in the client build | **Server** runs the same `rules.js`; fingerprints must match |
 | What the modifier changes | `tune` and `plan` in `content/modifiers.js`, applied by `rules.configFor` | **Server** imports the same files. Only these two functions can change an outcome; a modifier's show hooks cannot |
 | Release positions and times | Client | Client. This is the only real input. |
@@ -67,7 +67,7 @@ Heat progression is not sent. It follows from the shots and the server recompute
 
 On `POST …/attempts` (run start):
 
-1. Check the player has no official attempt today. If they do, answer `official: false`.
+1. Check whether a result has already been accepted for this player today. If so, answer `official: false`. An attempt that was started but has no result does not count (see `API.md`).
 2. Create the attempt: token, start time (server clock), and the dice seed for this attempt.
 3. Return `{ official, attempt, token }` (plus the dice seed once per-attempt dice are switched on).
 

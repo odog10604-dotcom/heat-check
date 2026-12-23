@@ -7,7 +7,7 @@ import { computeLayout, drawScene } from './engine/render.js';
 import { initAudio, sfx, startMusic, setMusicHeat, setMuted, suspendAudio, resumeAudio } from './engine/audio.js';
 import { getModifier, checkLibrary } from './content/modifiers.js';
 import * as rules from './engine/rules.js';
-import { save, persist } from './services/storage.js';          // this game's local progress (best score, unlocks, settings)
+import { save, persist, refresh } from './services/storage.js';   // this game's local progress (best score, unlocks, settings)
 import { reportError, BUILD } from './services/telemetry.js';
 import { services, dailyBoard } from './services/index.js';     // everything that could one day be a server
 import { summarizeRun, shotCode, releaseProfile } from './services/analytics.js';
@@ -109,8 +109,17 @@ document.addEventListener('click', (e) => {
 }, true);
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());   // long-press / right-click menu over the game
 function onHidden() { suspendAudio(); if (app.screen === 'play' && app.contest && app.contest.phase !== 'ready') pauseGame(); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) onHidden(); else resumeAudio(); });
-window.addEventListener('pagehide', () => { onHidden(); if (app.screen === 'play') abandoned('left'); });
+// Hidden may be the last thing a page hears: a tab that closes itself doesn't always get `pagehide`.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { onHidden(); if (app.lock) app.lock.leave(); } else resumeAudio(); });
+window.addEventListener('pagehide', () => { onHidden(); if (app.lock) app.lock.leave(); if (app.screen === 'play') abandoned('left'); });
+// Back/forward can bring this page back exactly as it was left, with an old copy of the save: catch up, then redraw what shows it.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  const played = () => !!services.daily.myResult(getDaily().date), before = played();
+  refresh(); checkSavedNow();
+  if (app.screen === 'home') goHome();
+  else if (app.screen === 'setup' && app.setup.mode === 'daily' && (played() !== before || app.setup.date !== getDaily().date)) openSetup('daily');
+});
 
 // ------------------------------------------------------------------ screens
 function show(screen) {
@@ -162,7 +171,40 @@ function placeAds(force) {
   }
 }
 
+/**
+ * Did the browser really store the official result of the run we're in? Asked of the device, not of the submit receipt,
+ * which can be missing or late. `app.unsaved` = the date of a result that only lives in this page's memory.
+ * Call it only once the run is over on screen or the player has left it: before that, the answer gives the result away.
+ */
+function checkSaved() {
+  const r = app.contest && app.contest.decided;
+  if (r && r.mode === 'daily' && !r.practice && app.daily && app.unsaved !== app.daily.date) { app.unsaved = app.daily.date; app.unsavedTold = false; }
+  if (app.unsaved && services.daily.saved(app.unsaved)) app.unsaved = null;
+}
+/** Say so once; the Daily card on Home keeps saying it (renderDailyCard). */
+function warnUnsaved() {
+  if (!app.unsaved || app.unsavedTold) return;
+  app.unsavedTold = true;
+  toast("This browser won't save your result. It will be gone if you reload or close the page.", 5000);
+}
+
+/**
+ * While a result is unsaved: try again, and the moment the device really holds it, take the warning back. Runs on a timer
+ * and after anything that may have saved it. Never during play, where a shot may be in the air.
+ */
+function checkSavedNow(retry = false) {
+  if (!app.unsaved || app.screen === 'play') return;
+  if (retry) persist();
+  checkSaved();
+  if (app.unsaved) return;
+  if (app.unsavedTold) toast('Your result is saved now.', 2600);   // replaces the warning if it is still up
+  if (app.screen === 'home') renderDailyCard();
+}
+setInterval(() => { try { checkSavedNow(true); } catch (err) { reportError('daily', err); } }, 2000);
+window.addEventListener('storage', () => { try { checkSavedNow(); } catch (err) { reportError('daily', err); } });
+
 function goHome() {
+  checkSaved();
   if (app.contest) app.contest.dispose();
   app.contest = null; setMusicHeat(0);
   const d = getDaily();
@@ -170,6 +212,7 @@ function goHome() {
   $('#quick-sub').textContent = save.best ? `Your best: ${save.best}/30` : 'Pick a hooper. Shoot your shot.';
   app.scene.map = d.map;
   show('home');
+  warnUnsaved(); askConsent();
 }
 
 /** The Daily is the headline act: today's challenge, or today's result once the official run is in, with the streak,
@@ -181,7 +224,7 @@ function renderDailyCard(d = getDaily()) {
   const head = mine ? distanceResult(num(mine.stage)).headline : '';   // "MADE IT TO 47 FT", "YOU REACHED HALF COURT", "MISSED THE LAYUP"...
   $('#daily-sub').textContent = mine ? (mine.completed ? 'YOU BEAT THE DAILY 🏆' : head.startsWith('YOU') ? head : `YOU ${head}`) : 'HOW FAR CAN YOU GET?';
   $('#daily-meta').textContent = [streak ? `🔥 ${streak}-DAY STREAK${mine ? '' : ' · KEEP IT ALIVE'}` : '', best ? `BEST ${best} FT` : ''].filter(Boolean).join('  ·  ')
-    + (mine ? `\nNEXT DAILY IN ${untilTomorrow()}` : '');
+    + (app.unsaved === d.date ? '\n⚠️ NOT SAVED · GONE IF YOU RELOAD' : mine ? `\nNEXT DAILY IN ${untilTomorrow()}` : '');
   $('#daily-cta').textContent = mine ? "PRACTICE TODAY'S RUN" : 'ENTER THE DAILY';
   $('#btn-daily').classList.toggle('done', !!mine);
 }
@@ -197,7 +240,7 @@ function openSetup(mode) {
   // leaving a finished run (results → setup): clear it, so its arena and layout don't linger behind the setup screen
   if (app.contest) { app.contest.dispose(); app.contest = null; setMusicHeat(0); }
   if (app.scene.map && app.scene.map.arena) app.scene.map = app.setup.mapId && app.setup.mapId !== 'random' ? getMap(app.setup.mapId) : getDaily().map;
-  const d = getDaily(), daily = mode === 'daily';
+  const d = getDaily(), daily = mode === 'daily'; app.setup.date = d.date;
   if (!CHARACTERS.some((c) => c.id === app.setup.charId) || !isUnlocked(getCharacter(app.setup.charId))) app.setup.charId = CHARACTERS[0].id;   // retired or locked: back to the first hooper
   $('#setup-title').textContent = daily ? `DAILY #${d.number}` : 'QUICK PLAY';
   $('#map-block').classList.toggle('hidden', daily);
@@ -377,8 +420,9 @@ function updateHud() {
 /** The player left a game unfinished. Where they stopped is the most useful difficulty signal we get. */
 function abandoned(how) {
   const c = app.contest;
-  if (!c || !app.runMeta || c.phase === 'ready' || c.phase === 'finish' || c.phase === 'done' || c.abandonSent) return;
+  if (!c || !app.runMeta || c.phase === 'ready' || c.phase === 'finish' || c.phase === 'done' || c.decided || c.abandonSent) return;   // decided = finished, even with the ball still in the air
   c.abandonSent = true;
+  if (app.attempt && app.attempt.official && !stillOfficial(app.daily.date)) { app.attempt.official = false; app.runMeta.practice = true; }   // another tab finished today's official run meanwhile
   track('game_abandoned', { ...app.runMeta, shot: c.shot, score: c.score, shots: shotCode(c.shots), how });
   if (c.distance && app.daily && app.attempt && app.attempt.official) track('daily_abandoned', { daily: app.daily.number, date: app.daily.date, stage: Math.min(c.shot, c.total - 1) + 1, distance: c.feet, survived: c.makes, how });
 }
@@ -461,21 +505,34 @@ function coachFor(p) {
 // ---- results
 const TITLES =[[30, 'FLAWLESS. FRAME IT.'], [26, 'ABSOLUTE BUCKET MERCHANT'], [22, 'CERTIFIED SHOOTER'], [18, 'RESPECTABLE HOOPER'], [14, 'PRETTY MID, HONESTLY'], [9, 'BRICKLAYER (UNION)'], [0, 'THE RIM FILED A COMPLAINT']];
 
+/** Is the run in progress (or `r`, once decided) still that day's official one? Only if nothing is kept for the date yet, or what is kept is provably this run: the same run id on both. With a server, the server decides. */
+function stillOfficial(date, r = null) {
+  if (services.mode === 'public') return true;
+  refresh();
+  const kept = services.daily.myResult(date), id = (x) => (x && x.record ? x.record.runId : null);
+  return !kept || (!!id(r) && id(kept) === id(r));
+}
+
+const SETTLE = 250;   // ms, see lockDaily
 /**
- * A Daily run is decided (its last shot just landed): submit it right away, before the celebration, so the official
- * result is on the device the moment the player has seen it. Quitting, reloading or closing the tab during the finish
- * beat can no longer throw an official run away. Also sends the run's Daily analytics, once. finishGame waits on this.
+ * A Daily run is decided. For the official run that is the RELEASE of the shot that ends it (Contest.lockOfficial), before
+ * the ball lands, so quitting, reloading or closing the tab from then on can't throw it away. The save is synchronous.
+ * Nothing here may show on screen: the player hasn't seen the shot land yet. Also sends the run's Daily analytics, once. finishGame waits on this.
+ * The events wait SETTLE ms: two tabs released within a few ms of each other can both believe they were first, and only
+ * then does each see which run the device kept. That is a label for analytics, not a lock: only a server could make it
+ * certain. A page left or hidden before that (`leave`) reports at once if no other tab can be in an official run. If one can,
+ * it doesn't guess: the events go out when the wait ends, if the page is still there.
  */
 function lockDaily(r) {
   if (r.mode !== 'daily' || !app.daily) return;
   if (r.record) r.record.build = BUILD;
   const d = app.daily, attempt = app.attempt || { official: false, attempt: 1, token: null }, h = dailyHistory(d.date);
-  const lock = app.lock = { r, prevDaily: num(h.bestBefore), hadBefore: num(h.playedBefore) > 0 };
-  lock.done = (async () => {
-    let receipt = null;
-    try { receipt = await withTimeout(services.daily.submit(d, attempt, r), 4000); } catch (err) { reportError('daily', err); }
+  const lock = app.lock = { r, date: d.date, prevDaily: num(h.bestBefore), hadBefore: num(h.playedBefore) > 0 };
+  let receipt = null, sent = false;
+  lock.report = () => {
+    if (sent) return; sent = true;
     // Two tabs: if the other one recorded today's official result first, this run was not official after all.
-    const official = attempt.official && !(receipt && receipt.official === false);
+    const official = attempt.official && !(receipt && receipt.official === false) && stillOfficial(d.date, r);
     if (attempt.official && !official) { r.practice = true; attempt.official = false; }
     const summary = summarizeRun(r), newBest = lock.hadBefore && num(r.distance) > lock.prevDaily;
     if (official) {
@@ -484,6 +541,12 @@ function lockDaily(r) {
       track('daily_official', { daily: d.number, modifier: r.modifierId, score: r.score, attempt: attempt.attempt, accepted: !!(receipt && receipt.accepted), pending: !receipt || !!receipt.pending, rank: receipt ? receipt.rank : null, total: receipt ? receipt.total : null });
     }
     if (isDistance(r) && r.completed) track('daily_full_court_made', { daily: d.number, date: d.date, character: r.characterId, perfects: r.perfects, durS: summary.durS, official });
+  };
+  lock.leave = () => { if (!sent && (!services.daily.contested(d.date) || !stillOfficial(d.date, r))) lock.report(); };
+  lock.done = (async () => {
+    try { receipt = await withTimeout(services.daily.submit(d, attempt, r), 4000); } catch (err) { reportError('daily', err); }
+    if (attempt.official) await new Promise((ok) => setTimeout(ok, SETTLE));
+    lock.report();
     return receipt;
   })();
 }
@@ -508,16 +571,21 @@ async function finishGame(r) {
   for (const c of CHARACTERS) if (!dist && c.locked && !isUnlocked(c) && c.unlock.type === 'makes' && r.makes >= c.unlock.value) { save.unlocked.push(c.id); unlockedNow = c; track('character_unlocked', { character: c.id, games: save.games }); if (c.id === 'darkhorse') track('dark_horse_unlocked', { games: save.games, makes: r.makes }); }
   const meta = app.runMeta || {};
   const summary = summarizeRun(r);
+  const lock = app.lock && app.lock.r === r ? app.lock : null;   // a Daily run was already submitted when it was decided (lockDaily)
+  if (lock) {
+    await lock.done;
+    if (!r.practice && !stillOfficial(lock.date, r)) r.practice = true;
+  }
+  if (r.practice) meta.practice = true;            // what the run turned out to be, not what it was when it started
   track('game_completed', { ...meta, score: r.score, makes: r.makes, perfects: r.perfects, money: r.moneyMade, maxHeat: r.maxHeat, streak: r.bestStreak, ...summary });
   let rankInfo = null;
-  const lock = app.lock && app.lock.r === r ? app.lock : null;   // a Daily run was already submitted when it was decided (lockDaily)
   if (r.mode === 'daily' && lock) {
-    await lock.done;
     try { rankInfo = await withTimeout(services.leaderboard.fetch(dailyBoard(app.daily.date)), 4000); } catch (err) { reportError('leaderboard', err); }
   }
   if (dist && r.completed && warmup) track('daily_full_court_made', { daily: 0, date: getDaily().date, character: r.characterId, perfects: r.perfects, durS: summary.durS, official: false });
   persist();
   if (app.contest !== contest) return;             // the player left while we waited
+  checkSaved(); warnUnsaved();                     // the finish beat is over: safe to say now
   if (dist) {                                     // Daily Distance badges: how the walk went
     // kept short on purpose: the distance is the result; personal best and streak live in the standing line and stats.
     // The rank is the official result's, so it only shows on the official run.
@@ -723,8 +791,11 @@ function openShare() {
 $('#btn-daily').onclick = () => openSetup('daily');
 $('#btn-quick').onclick = () => openSetup('quick');
 $('#setup-back').onclick = goHome;
+/** Midnight UTC passed while a Daily screen was open: what it says is about yesterday's. Show the new one instead of starting it. */
+function newDailyOpened() { toast("A new Daily just opened. Today's official run is waiting.", 2800); openSetup('daily'); }
 $('#btn-go').onclick = () => {
   const opts = { mode: app.setup.mode, charId: app.setup.charId, mapId: app.setup.mapId };
+  if (opts.mode === 'daily' && app.setup.date !== getDaily().date) return newDailyOpened();
   if (opts.mode === 'daily' && offerWarmup()) askWarmup(opts); else startGame(opts);
 };
 $('#btn-pause').onclick = pauseGame;
@@ -733,7 +804,7 @@ const replayed = () => { const m = app.runMeta || {}, r = app.results && app.res
 $('#res-again').onclick = () => {
   if (app.lastOpts.warmup) return startGame({ mode: 'daily', charId: app.lastOpts.charId, via: 'warmup' });
   // midnight UTC passed on the results screen: "practice today's run" would start the NEW day's official run. Say so instead.
-  if (app.lastOpts.mode === 'daily' && app.daily && app.daily.date !== getDaily().date) { toast("A new Daily just opened. Today's official run is waiting.", 2800); return openSetup('daily'); }
+  if (app.lastOpts.mode === 'daily' && app.daily && app.daily.date !== getDaily().date) return newDailyOpened();
   replayed(); return startGame({ ...app.lastOpts, via: 'again' });
 };
 $('#res-home').onclick = goHome;
@@ -745,13 +816,50 @@ $('#res-share').onclick = openShare;
 $('#res-board').onclick = openLeaderboard;
 const muteBtn = $('#btn-mute');
 const syncMute = () => { muteBtn.textContent = save.muted ? '🔇' : '🔊'; setMuted(save.muted); };
-muteBtn.onclick = () => { save.muted = !save.muted; persist(); syncMute(); };
+muteBtn.onclick = () => { save.muted = !save.muted; persist(); syncMute(); checkSavedNow(); };
+
+// The analytics choice: Privacy settings on Home, the link on the privacy page (/?privacy), and the question asked once
+// where the law wants a yes first (askConsent). US visitors are never asked.
+function openPrivacy(ask = false) {
+  const c = services.consent, two = (no) => `<div class="modal-btns"><button class="btn btn-plain small" id="m-deny"><span class="big">${no}</span></button><button class="btn btn-plain small" id="m-allow"><span class="big">ALLOW</span></button></div>`;
+  if (ask) openModal(`<h2>ANALYTICS</h2><p>May we use Google Analytics to see how the game is played, so we can make it better? It uses cookies. It stays off unless you allow it, and you can change your mind under Privacy settings. The game plays the same either way. <a href="/privacy">Privacy</a></p>${two('DECLINE')}`);
+  else {
+    const now = c.gpc ? 'Your browser sends a Global Privacy Control signal, so analytics is off.' : c.unsaved ? "Analytics is off for this visit, but this browser couldn't save your choice. You may need to turn it off again after reloading." : c.lost ? "Your earlier choice can't be read, so analytics is off until you choose again."
+      : { granted: 'You turned analytics on.', denied: 'You turned analytics off.' }[c.analytics] || { on: "It's on unless you turn it off.", ask: "It's off unless you allow it." }[c.region] || "We can't tell which rules apply where you are, so it's off unless you allow it.";
+    openModal(`<h2>PRIVACY SETTINGS</h2><p>Google Analytics helps us see how the game is played. ${now} The game plays the same either way. <a href="/privacy">Privacy</a></p>${c.gpc ? '' : two('TURN OFF')}<div class="modal-btns" style="grid-template-columns:1fr"><button class="btn btn-plain small" id="m-close"><span class="big">CLOSE</span></button></div>`);
+    $('#m-close').onclick = closeModal;
+  }
+  $('#modal-body').dataset.privacy = ask ? 'ask' : 'settings';
+  const set = (on) => {
+    if (c.setAnalytics(on)) {
+      const url = new URL(location.href); url.searchParams.delete('privacy');
+      if (!on && services.analytics.provider) return location.replace(url);   // Google's script is running: reload so it is gone
+      history.replaceState(history.state, '', url); closeModal(); return toast(on ? 'Analytics is on. Thank you!' : 'Analytics is off.');
+    }
+    if (on) return toast("Not saved: this browser refused. Your analytics setting hasn't changed.", 4000);
+    openPrivacy(); toast("Analytics is off for this visit, but your choice couldn't be saved. You may need to turn it off again after reloading.", 6000);   // the popup says so too, after the toast is gone
+  };
+  if ($('#m-deny')) { $('#m-deny').onclick = () => set(false); $('#m-allow').onclick = () => set(true); }
+}
+const privacyOpen = () => (!$('#modal').classList.contains('hidden') && $('#m-deny') ? $('#modal-body').dataset.privacy : '');
+/** Ask once per visit, on Home only, and only where analytics needs a yes first. Never over a game or another popup. */
+function askConsent() {
+  if (privacyOpen() === 'ask' && !services.consent.mustAsk) closeModal();        // answered in another tab, or no longer needed
+  if (app.askedConsent || app.screen !== 'home' || !services.consent.mustAsk || !$('#modal').classList.contains('hidden')) return;
+  app.askedConsent = true; openPrivacy(true);
+}
+/** The region is known now (again): ask if needed, and correct an open settings popup. */
+const regionKnown = () => services.consent.ready.then(() => { if (privacyOpen() === 'settings') openPrivacy(); askConsent(); }).catch((err) => reportError('boot', err));
+window.addEventListener('storage', askConsent);
+window.addEventListener('pageshow', (e) => { if (e.persisted) { app.askedConsent = false; regionKnown(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) regionKnown(); });
+$('#home-privacy').onclick = (e) => { e.preventDefault(); openPrivacy(); };
 
 services.ads.configure({ pauseAudio: suspendAudio, resumeAudio, canInterrupt: () => app.screen !== 'play', track });
-syncMute(); resize(); goHome();
+syncMute(); resize(); goHome(); regionKnown();
 // Ask the outside world for today's challenge and feature switches. Locally this is instant and changes nothing;
 // online it replaces the built-in schedule once the server answers.
-Promise.all([services.daily.refresh(), services.flags.refresh()]).then(() => { if (app.screen === 'home') goHome(); }).catch((err) => reportError('boot', err));
+Promise.all([services.daily.refresh(), services.flags.refresh()]).then(() => { if (app.screen === 'home') goHome(); }).catch((err) => reportError('boot', err)).then(() => { if (app.screen === 'home' && new URLSearchParams(location.search).has('privacy')) openPrivacy(); });
 window.__hcReady = true;   // tells boot.js the game started
 // Offline play. Only a built deploy has a service worker (build.py writes it and marks the page); development never
 // registers one, so a cache can't hide new code.

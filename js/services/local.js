@@ -5,7 +5,7 @@ import { MAPS } from '../content/maps.js';
 import { pinnedMapId } from '../content/dailies.js';
 import { STAGES } from '../content/distance.js';
 import { GAME } from '../config.js';
-import { save, persist } from './storage.js';
+import { save, persist, refresh, hasStoredDaily } from './storage.js';
 import { player } from './player.js';
 
 // ------------------------------------------------------------------ daily
@@ -60,14 +60,20 @@ export const localDaily = {
     const before = Object.keys(save.daily).filter((k) => k < date && isDistance(save.daily[k])).length;   // earlier Daily Distance results kept
     return { days, streak, playedToday: isDistance(save.daily[date]), best: bestOf((k) => k <= date), bestBefore: bestOf((k) => k < date), playedBefore: before };
   },
+  /** Is the official result for a date safely stored? False = the browser refused, and it only lives until this page is closed. */
+  saved: (date) => hasStoredDaily(date),
+  /** Was this date's official run started more than once here? Then another tab may be in the middle of one. (Or the player quit before release and started again: the device can't tell which.) */
+  contested(date) { refresh(); return (save.tries[date] || 0) > 1; },
   /** Called when a daily run starts. The first run of the day is the official one. */
   begin(def) {
+    refresh();                                 // this page's copy may be old (restored from the back/forward cache)
     const official = !isDistance(save.daily[def.date]);
     if (official) { save.tries[def.date] = (save.tries[def.date] || 0) + 1; persist(); }
     return Promise.resolve({ official, attempt: Math.max(1, save.tries[def.date] || 1), token: null });
   },
   /** Called when a daily run ends. Only an official attempt is recorded. */
   async submit(def, attempt, result) {
+    refresh();
     if (!attempt.official || isDistance(save.daily[def.date])) return { official: false, accepted: false, score: result.score, rank: null, total: null };
     result.attempt = attempt.attempt; sealRecord(result, def, attempt);
     save.daily[def.date] = result;

@@ -2,6 +2,10 @@
 // Everything read back is treated as untrusted (it can be hand-edited, truncated, or written by an older build):
 // load() rebuilds a clean object field by field, so a bad value can never crash the game or reach the page.
 const KEY = 'heatcheck.v1';
+// The privacy choice has a key of its own: 'granted' or 'denied'. The save above is written whole, so a tab a few ms out of
+// date would put an old choice back; saving a game never touches this one. SET_KEY says that a choice was stored here once,
+// which is how a deleted choice (off, until chosen again) differs from one never made (the rule for the region).
+const CHOICE_KEY = 'heatcheck.consent.v1', SET_KEY = 'heatcheck.consent.set';
 const KEEP_DAILIES = 60;                      // days of Daily history kept on the device
 const ADJ = ['Sweaty', 'Clutch', 'Wobbly', 'Greasy', 'Humble', 'Spicy', 'Sleepy', 'Turbo', 'Crusty', 'Soggy', 'Big', 'Lil'];
 const NOUN = ['Pickle', 'Pigeon', 'Noodle', 'Bucket', 'Sandal', 'Waffle', 'Goblin', 'Dad', 'Biscuit', 'Walrus', 'Kneepad', 'Meatball'];
@@ -56,6 +60,7 @@ function cleanRecord(c) {
   };
 }
 
+const choiceOf = (s) => (isObj(s) && (s.analytics === 'granted' || s.analytics === 'denied') ? s.analytics : null);
 function sanitize(raw) {
   const s = isObj(raw) ? raw : {};
   const out = {
@@ -82,24 +87,85 @@ const raw = read();
 /** Identity an older build kept inside the game save. player.js adopts it once, then owns identity. */
 export const legacyIdentity = { id: isObj(raw) ? str(raw.id, '', 64) : '', name: isObj(raw) ? cleanName(raw.name) : '' };
 export const save = sanitize(raw);
+let known = false;                            // has this page ever seen that a choice was stored? Then a missing one was deleted
+let owed = false;                             // an opt-out from an old save that this browser wouldn't let us move
+
+// More than one page can hold this save: other tabs, and an old page the browser brings back whole from its back/forward
+// cache, with the memory it had when it was left. So what is stored is folded in before every write and before anything
+// that depends on it, and an older copy can never undo a newer result.
+const isDist = (r) => r.format === 'distance', runId = (r) => (r.record && r.record.runId) || null;
+/** Same date on both sides: does the stored result replace ours? A Daily Distance result beats an old 25-shot one. Otherwise the stored one stands, unless both carry the same run id: without one we can't tell them apart, and never overwrite what we don't know. */
+const storedWins = (mine, theirs) => !mine || (isDist(mine) !== isDist(theirs) ? isDist(theirs) : !runId(theirs) || runId(theirs) !== runId(mine));
+function merge(other) {
+  save.best = Math.max(save.best, other.best); save.games = Math.max(save.games, other.games); save.bestMakes = Math.max(save.bestMakes, other.bestMakes);
+  for (const id of other.unlocked) if (!save.unlocked.includes(id)) save.unlocked.push(id);
+  for (const k of Object.keys(other.daily)) if (storedWins(save.daily[k], other.daily[k])) { save.daily[k] = other.daily[k]; delete save.boards['distance:' + k]; }   // its board row comes with it
+  for (const k of Object.keys(other.boards)) if (!save.boards[k]) save.boards[k] = other.boards[k];
+  for (const k of Object.keys(other.tries)) save.tries[k] = Math.max(save.tries[k] || 0, other.tries[k]);
+}
+/** Bring this page's copy up to date with what is stored. Never throws. */
+export function refresh() {
+  try { const text = localStorage.getItem(KEY), old = text && JSON.parse(text); if (old) { migrate(choiceOf(old), false); merge(sanitize(old)); } } catch { /* unreadable: keep what we have */ }
+}
+/** Is a Daily Distance result for this date really on the device (not just in this page's memory)? */
+export function hasStoredDaily(date) { const d = sanitize(read()).daily[date]; return !!d && isDist(d); }
 
 let warned = false;
-/** Write the save. Returns false if the browser refused (private mode, storage full, storage disabled). */
-export function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(save)); return true; }
+function write() {
+  // an old opt-out that couldn't be moved yet stays in the save, or it would be lost. An old ALLOW never does.
+  try { readChoice(); localStorage.setItem(KEY, JSON.stringify(owed && !known ? { ...save, analytics: 'denied' } : save)); return true; }
   catch (err) { if (!warned) { warned = true; console.warn('[storage] progress cannot be saved on this browser', err); } return false; }
 }
+/** Write the save. Returns false if the browser refused (private mode, storage full, storage disabled). */
+export function persist() {
+  refresh();
+  return write();
+}
+/**
+ * The privacy choice, always from storage: this page's memory can only turn analytics off, never on.
+ * `lost`: there was a choice, but it is deleted or damaged, or storage can't be read at all. All of those mean off.
+ */
+function readChoice() {
+  try {
+    const v = localStorage.getItem(CHOICE_KEY);
+    known = known || v !== null || localStorage.getItem(SET_KEY) !== null;
+    if (v === 'granted' || v === 'denied') return { choice: v, lost: false };
+    return known ? { choice: 'denied', lost: true } : { choice: owed ? 'denied' : null, lost: false };
+  } catch { return { choice: 'denied', lost: true }; }
+}
+/** 'granted', 'denied', or null = never chosen: the rule for the region. */
+export const latestChoice = () => readChoice().choice;
+export const choiceLost = () => readChoice().lost;
+/** Save a choice the visitor made. Returns true only if it can be read back; otherwise storage is put back as it was. */
+export function saveChoice(next) {
+  let before, marked;
+  try { before = localStorage.getItem(CHOICE_KEY); marked = localStorage.getItem(SET_KEY) !== null; } catch { return false; }
+  try {
+    localStorage.setItem(SET_KEY, '1'); localStorage.setItem(CHOICE_KEY, next);
+    if (localStorage.getItem(SET_KEY) !== null && localStorage.getItem(CHOICE_KEY) === next) return true;
+  } catch { /* refused: undo below */ }
+  try {   // only what we wrote: another tab may have saved a choice of its own meanwhile
+    if (localStorage.getItem(CHOICE_KEY) === next && before !== next) { if (before === null) localStorage.removeItem(CHOICE_KEY); else localStorage.setItem(CHOICE_KEY, before); }
+    if (!marked && localStorage.getItem(CHOICE_KEY) === null) localStorage.removeItem(SET_KEY);
+  } catch { /* a marker without a choice means off */ }
+  return false;
+}
+/**
+ * Before it had its own key, the choice was a field of the save. Move it over once, and never after a choice was stored here
+ * (even if it has been deleted since). ALLOW only moves while the page loads; an opt-out can move at any time.
+ */
+function migrate(old, loading) {
+  if (!old || (old === 'granted' && !loading)) return;
+  readChoice();
+  if (!known && !saveChoice(old)) owed = old === 'denied';
+}
+migrate(choiceOf(raw), true);
+try { if (localStorage.getItem(CHOICE_KEY) !== null && localStorage.getItem(SET_KEY) === null) localStorage.setItem(SET_KEY, '1'); } catch { /* tried again at the next load */ }
 persist();
 
 // Another tab finished a game: fold its progress in so the two tabs don't overwrite each other.
 try {
   window.addEventListener('storage', (e) => {
-    if (e.key !== KEY || !e.newValue) return;
-    let other; try { other = sanitize(JSON.parse(e.newValue)); } catch { return; }
-    save.best = Math.max(save.best, other.best); save.games = Math.max(save.games, other.games); save.bestMakes = Math.max(save.bestMakes, other.bestMakes);
-    for (const id of other.unlocked) if (!save.unlocked.includes(id)) save.unlocked.push(id);
-    for (const k of Object.keys(other.daily)) if (!save.daily[k]) save.daily[k] = other.daily[k];
-    for (const k of Object.keys(other.boards)) if (!save.boards[k]) save.boards[k] = other.boards[k];
-    for (const k of Object.keys(other.tries)) save.tries[k] = Math.max(save.tries[k] || 0, other.tries[k]);
+    if (e.key === KEY) refresh();   // not e.newValue: by now that can be older than what is stored
   });
 } catch { /* no window (tests) */ }

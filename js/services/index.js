@@ -13,6 +13,8 @@ import { createHttpServices } from './http.js';
 import { setSink } from './telemetry.js';
 import { createAnalytics } from './analytics.js';
 import { createGa4 } from './ga4.js';
+import { consent, CONSENT_REGIONS } from './consent.js';
+import { detectRegion, devRegion } from './region.js';
 
 /**
  * @typedef {{ id: string, name: string, sessionId: string, setName(v: string): string }} PlayerService
@@ -27,6 +29,8 @@ import { createGa4 } from './ga4.js';
  * @property {(date: string) => object|null} myResult   This player's official result for a date, from the device.
  * @property {(date: string, n?: number) => { days: { date: string, score: number|null, format: 'distance'|'contest'|null, distance: number|null, completed: boolean }[], streak: number, playedToday: boolean, best: number, bestBefore: number, playedBefore: number }} history
  *           The last n days of official results up to `date` (oldest first) and the current streak, from the device.
+ * @property {(date: string) => boolean} saved      Is the official result for a date really stored, not just in this page's memory?
+ * @property {(date: string) => boolean} contested   Could another tab be playing this date's official run too?
  * @property {(def: DailyDef) => Promise<Attempt>} begin     Call when a daily run starts.
  * @property {(def: DailyDef, attempt: Attempt, result: object) => Promise<Receipt>} submit   Call when it ends.
  *
@@ -56,7 +60,7 @@ function apiBase() {
 const api = apiBase();
 const flags = createFlags();
 const local = { daily: localDaily, leaderboard: localLeaderboard };
-const http = api ? createHttpServices({ api, player, local, flags }) : null;
+const http = api ? createHttpServices({ api, player, local, flags, allowed: consent.allowed }) : null;
 
 // Where analytics events go: Google Analytics 4 when the page carries a measurement id (dist/ built with
 // GA4_MEASUREMENT_ID, see ga4.js), plus the API's /events in PUBLIC MODE. With neither, nowhere.
@@ -70,25 +74,66 @@ function ga4Id() {
   } catch { /* no document */ }
   return '';
 }
-const ga4 = (() => { try { return createGa4(ga4Id(), { debug: /[?&]analytics\b/.test(location.search) }); } catch { return null; } })();
-const sinks = [http && http.sink, ga4].filter(Boolean);
-setSink((name, data) => { for (const send of sinks) { try { send(name, data); } catch { /* next sink */ } } });
+const gaId = ga4Id();
+let ga4 = null;
+/** Google's script is created only once analytics may run, so a visitor who hasn't agreed (where that is needed) never contacts Google. */
+function startGa4() {
+  if (ga4 || !gaId || !consent.allowed()) return;
+  try { ga4 = createGa4(gaId, { choice: consent.analytics, deniedRegions: CONSENT_REGIONS, allowed: consent.allowed, debug: /[?&]analytics\b/.test(location.search) }); } catch { /* analytics never breaks the game */ }
+}
+const send = (name, data) => { for (const to of [http && http.sink, ga4]) { try { if (to) to(name, data); } catch { /* next sink */ } } };
+// The saved privacy choice is read again before every event, so an opt-out in another tab stops this one too. An event
+// refused here is dropped, not kept: allowing analytics later never sends the past. Until the region is known, events
+// wait here in memory; they go out only if it turns out that analytics may run without asking.
+let held = [];
+setSink((name, data) => {
+  if (consent.waiting) { if (held.length < 100) held.push([name, data]); return; }
+  if (!consent.allowed()) { syncConsent(); return; }
+  send(name, data);
+});
+// Google's script also sends things on its own (time on page, leaving), so it is switched off as soon as this page can know:
+// a choice made here, one made in another tab, an old page coming back from the back/forward cache, or a page being left.
+// Events still waiting to be sent are thrown away at the same moment.
+function syncConsent() {
+  if (ga4) ga4.sync();
+  if (consent.waiting || consent.allowed()) return;
+  held = []; if (http) http.flush();
+}
+/** The region is known, or the visitor chose: start or stop, and let go of the events that waited. */
+function settle() { syncConsent(); startGa4(); if (consent.allowed()) for (const e of held.splice(0)) send(...e); }
+let asked = 0, askedAt = 0;
+function askRegion() {
+  const n = ++asked; askedAt = Date.now(); consent.setRegion('wait'); syncConsent();
+  consent.ready = detectRegion().then((r) => { if (n === asked) { consent.setRegion(r); settle(); } });
+}
+settle();                                                     // a saved ALLOW doesn't have to wait for the region
+if (gaId || http || devRegion()) {
+  consent.onChange = settle; askRegion();
+  // A page can outlive a trip: ask again when it comes back from the back/forward cache, or into view after an hour.
+  try {
+    for (const e of ['storage', 'pagehide']) window.addEventListener(e, syncConsent);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) askRegion(); else syncConsent(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - askedAt > 3600e3) askRegion(); else syncConsent(); });
+  } catch { /* no window */ }
+} else consent.setRegion('unknown');                          // nowhere to send events: nothing to ask about
 
 // Advertising. There is no ad provider, so this is a no-op service: nothing is available and nothing renders.
 // Later: pass a provider adapter here (see docs/ADS.md). `?ads=demo` draws placeholder boxes to judge the layout.
 const adsDemo = (() => { try { return new URLSearchParams(location.search).get('ads') === 'demo'; } catch { return false; } })();
-const ads = createAds({ provider: adsDemo ? demoProvider : null, enabled: () => adsDemo || flags.on('ads') });
+const ads = createAds({ provider: adsDemo ? demoProvider : null, enabled: () => adsDemo || (flags.on('ads') && consent.ads()) });
 
 /** @type {{ mode: 'local'|'public', player: PlayerService, daily: DailyService, leaderboard: LeaderboardService,
- *           analytics: AnalyticsService, flags: FlagsService, ads: AdsService }} */
+ *           analytics: AnalyticsService, flags: FlagsService, ads: AdsService,
+ *           consent: { readonly analytics: 'granted'|'denied'|null, readonly lost: boolean, readonly unsaved: boolean, readonly region: string, readonly gpc: boolean, readonly mustAsk: boolean, ready: Promise<void>, allowed(): boolean, setAnalytics(on: boolean): boolean, ads(): boolean, setAds(on: boolean): void } }} */
 export const services = {
   mode: http ? 'public' : 'local',
   player,
   daily: http ? http.daily : localDaily,
   leaderboard: http ? http.leaderboard : localLeaderboard,
-  analytics: Object.assign(createAnalytics({ sessionId: player.sessionId }), { provider: ga4 ? 'ga4' : null }),
+  analytics: Object.defineProperty(createAnalytics({ sessionId: player.sessionId }), 'provider', { get: () => (ga4 ? 'ga4' : null) }),
   flags,
   ads,
+  consent,
 };
 
 export { dailyBoard };

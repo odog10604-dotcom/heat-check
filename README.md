@@ -82,7 +82,7 @@ outside world plugs into. Set `GAME.api` in `js/config.js` to switch from local 
 
 - **Leaderboard is local.** `js/services/local.js` stores your score on-device and fills the board with
   simulated rivals. The HTTP adapter (`js/services/http.js`) is written but has no server to talk to yet.
-- **Daily attempt lock** is client-side only (first finished run counts); a server should enforce it.
+- **Daily attempt lock** is client-side only (the first run to be decided counts); a server should enforce it.
 - **Analytics go nowhere.** Events are shaped and can be printed, but no provider is connected.
 - **No ads.** The placements exist (results screen, home screen, between games) but no ad provider is
   installed, so nothing shows and the layout is unchanged.

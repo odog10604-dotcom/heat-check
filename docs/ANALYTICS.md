@@ -33,8 +33,31 @@ Recommended GA4 settings: **Admin → Data streams → Enhanced measurement**: t
 - Sent: short ids (character, map, modifier, mode), integers (scores, counts, seconds), dates, booleans as `"true"`/`"false"`. Nothing typed by the player, no player name, no player id, no localStorage contents, no clipboard or share text, no shot-by-shot timing (the per-shot `shots` code and timing arrays stay out of GA4).
 - The page address GA4 sees is origin + path + `utm_*` parameters only (`cleanLocation`): debug switches and every other query parameter are stripped. Cross-site referrers are already trimmed to their origin by the browser's default referrer policy (`strict-origin-when-cross-origin`, also sent as a header).
 - `app_error` sends only *where* an error happened, never its message.
-- Consent defaults: `ad_storage`, `ad_user_data` and `ad_personalization` are **denied**; Google signals and ad personalisation are off. `analytics_storage` is granted, so GA4 sets its usual first-party `_ga` cookies; nothing else is added.
-- **Still open:** EU/UK visitors need consent before analytics cookies. There is no consent banner yet (it would be new UI). Until there is one, either accept that risk for the soft launch or limit GA4 to regions that don't require it (GA4 Admin → Data collection → regional settings).
+- Consent Mode: `ad_storage`, `ad_user_data` and `ad_personalization` are always **denied**; Google signals and ad personalisation are off. `analytics_storage` is granted, because Google's script is only created once analytics may run. As a second safety net, Google itself still denies analytics cookies in the EEA, UK and Switzerland to anyone who hasn't pressed ALLOW (`CONSENT_REGIONS`), in case our country lookup was wrong.
+- **What applies where** (owner's decision, Dec 2026):
+
+  | Visitor | Without a choice of their own |
+  | --- | --- |
+  | US (`analyticsOnByDefault` in `site.json`) | On. Never asked |
+  | Any other known country | Off. Asked on Home, once per visit until answered. Google is not contacted and nothing is sent before ALLOW |
+  | Unknown country, failed or late lookup | Off. Not asked, because they may be in the US |
+  | Global Privacy Control on | Off everywhere, even over a saved ALLOW. Not asked |
+
+  A saved choice counts in every country. **Privacy settings** on Home changes it.
+- **How the country is known.** `/region.json` is a set of Vercel rewrites (`region_rewrites()` in `build.py`) on the `x-vercel-ip-country` header, which Vercel sets from the connection. The page gets a rule, never the country. It is asked at every load, when a page is restored, and when it comes back into view after an hour. Events that happen before the answer wait in memory, and are thrown away unless analytics turns out to be allowed. On a host without these rewrites the answer is a 404: **no analytics for anyone who hasn't pressed ALLOW**.
+- **What this does to the numbers.** Outside the US only people who accept are counted. Compare countries, and dates before and after this change, with care.
+- **An opt-out reaches pages that are already open.** The stored choice is read again before every event, and pages restored by the back button check on the way in. Refused events are dropped, and so are events still waiting to be sent (for Google's script to load, or for the next batch to the API), so allowing analytics later never sends the past. Google's own automatic events are stopped with its `ga-disable-<id>` switch. A page that loaded opted out stays off until its next load. If the browser can't save an ALLOW, nothing changes. If it can't save a TURN OFF, analytics is off anyway until that page is loaded again, waiting events are discarded, and the visitor is told it may need to be chosen again.
+- **Where the choice lives.** `heatcheck.consent.v1` holds `granted` or `denied`, apart from the game save, so saving progress can't undo it. `heatcheck.consent.set` records that a choice was stored here once. What storage says is all that counts; the page's memory can only turn analytics off.
+
+  | Stored | Analytics |
+  | --- | --- |
+  | Never chosen | The rule for the visitor's country |
+  | Never chosen under this key, but an older save has a choice | Moved over once, then the save no longer holds it. If moving fails, an opt-out still counts and an ALLOW doesn't |
+  | The choice is deleted but the marker is there | Off until the visitor chooses again |
+  | A damaged value, or storage that can't be read | Off |
+
+  Clearing all of the site's data removes the marker too. That browser then looks like a new visitor, and the rule for the country applies.
+- **Visitors whose browser blocks storage are not measured.** Their choice can't be read, so analytics stays off.
 
 ### Visitors from shares
 
@@ -47,6 +70,7 @@ Shared text links carry `utm_source=share&utm_medium=social` and `utm_campaign=d
 ### Testing
 
 - **Locally, no Google:** add `?analytics` to the URL. Each catalogue event prints as `[analytics] …` with a warning for any dropped field, and `services.analytics.recent()` returns the last 100.
+- **As a visitor from somewhere:** on localhost only, add `&region=on` (US), `&region=ask` (elsewhere) or `&region=unknown`. Without it a local page has no region, so `?ga4=` alone sends nothing until you press ALLOW.
 - **Locally, through GA4:** on localhost only, `?ga4=G-XXXXXXXXXX&analytics` starts GA4 with that ID. GA4-bound events also print as `[ga4] …`, `debug_mode` is on, so they appear in GA4 **Admin → DebugView**. Use a test property, not production. `window.dataLayer` shows exactly what was handed to Google.
 - **Built site:** `GA4_MEASUREMENT_ID=G-XXXXXXXXXX python3 build.py`, then serve `dist/`; `dist/index.html` should contain `<meta name="hc-ga4">`.
 - **Production:** after the redeploy, view source on the live page and look for `<meta name="hc-ga4" content="G-…">`. Open the game in a browser without an ad blocker, play one game, then check GA4 **Reports → Realtime** (events appear within a minute or so) or **DebugView** with `?analytics` added (which turns on `debug_mode`). In devtools, Network: requests to `google-analytics.com/g/collect` carry `en=game_completed` etc. Standard reports take 24–48 hours to fill.
@@ -74,15 +98,15 @@ Sent to GA4: `game_started`, `game_completed`, `game_abandoned`, `daily_viewed`,
 | --- | --- | --- | --- |
 | `game_loaded` | Page ready | `w`, `h`, `dpr`, `touch`, `returning`, `games`, `loadMs`, `reducedMotion`, `muted`, `standalone` | Who arrives, on what, how fast it loads, how many come back |
 | `game_started` | A game begins | `mode` (`quick`/`daily`), `practice`, `character`, `map`, `modifier`, `daily`, `nth`, `via` (`setup`/`again`/`warmup`) | What people choose; games per visit; how often "Play again" is used |
-| `game_completed` | 25th shot lands | The fields above, plus `score`, `makes`, `perfects`, `money`, `maxHeat`, `streak`, and the run summary below | Difficulty, timing habits, Heat, problem spots |
-| `game_abandoned` | Quit from pause, or page closed mid-game | `mode`, `practice`, `character`, `map`, `modifier`, `daily`, `nth`, `shot`, `score`, `shots`, `how` (`quit`/`left`) | Where people give up |
+| `game_completed` | The finish beat after the last shot is over (25th shot, or the end of a distance run). Not sent if the player leaves before that | The fields above, plus `score`, `makes`, `perfects`, `money`, `maxHeat`, `streak`, and the run summary below | Difficulty, timing habits, Heat, problem spots |
+| `game_abandoned` | Quit from pause, or page closed mid-game. Not sent once a run is decided, in any mode (see below) | `mode`, `practice`, `character`, `map`, `modifier`, `daily`, `nth`, `shot`, `score`, `shots`, `how` (`quit`/`left`) | Where people give up |
 | `daily_official` | Official daily result recorded | `daily`, `modifier`, `score`, `attempt`, `accepted`, `pending`, `rank`, `total` | Daily participation; which modifiers score high or low |
 | `leaderboard_viewed` | Leaderboard opened | `daily`, `played` | Interest in the board, before or after playing |
 | `share_clicked` | Share card opened, text copied, or image shared | `mode`, `daily` (daily only), `score`, `how` (`open`/`copy`/`image`) | Share rate, and which scores get shared |
 | `daily_viewed` | Daily setup screen opened | `daily`, `date`, `modifier`, `played` | How many look at the Daily vs. play it |
 | `daily_started` | The **official** daily run begins (practice re-runs are `game_started` with `practice: true`) | `daily`, `date`, `character`, `map`, `format` | Daily participation |
-| `daily_completed` | The official Daily Distance run finishes | `daily`, `date`, `score`, `makes`, `character`, `map`, `durS`, `format`, `stage`, `distance`, `survived`, `completed`, `perfects` | How far players get. GA4 params `daily_stage_reached`, `daily_distance_reached`, `daily_shots_survived`, `daily_full_court_made` |
-| `daily_abandoned` | The official Daily Distance run was quit or the page left mid-run | `daily`, `date`, `stage`, `distance`, `survived`, `how` | Where official runs are given up |
+| `daily_completed` | The official Daily Distance run is decided: the release of the shot that ends it (so `durS` stops there, about 1 s before the ball has landed and settled) | `daily`, `date`, `score`, `makes`, `character`, `map`, `durS`, `format`, `stage`, `distance`, `survived`, `completed`, `perfects`, `newBest` | How far players get. GA4 params `daily_stage_reached`, `daily_distance_reached`, `daily_shots_survived`, `daily_full_court_made` |
+| `daily_abandoned` | The official Daily Distance run was quit or the page left before the shot that ends it was released | `daily`, `date`, `stage`, `distance`, `survived`, `how` | Where official runs are given up |
 | `daily_full_court_made` | A Daily Distance run beat the final full-court stage (official, practice or warm-up; `official` says which) | `daily`, `date`, `character`, `perfects`, `durS`, `official` | Checks the top of the difficulty curve: should be very rare |
 | `daily_warmup_started` | A warm-up game starts (WARM UP or WARM UP AGAIN) | `date`, `character`, `map` | Warm-up uptake |
 | `daily_warmup_to_official` | The official daily starts after at least one warm-up **in the same visit** | `date`, `character`, `warmups` | Does the warm-up convert into an official run? |
@@ -94,6 +118,23 @@ Sent to GA4: `game_started`, `game_completed`, `game_abandoned`, `daily_viewed`,
 | `character_unlocked` | The 20-make unlock | `character`, `games` | Whether the unlock bar is too low or too high |
 | `ad_shown` | An ad actually appeared (never fires today: there is no ad provider) | `placement`, `kind` (`banner`/`interstitial`), `w`, `h` | Whether ads shorten visits, compared with `nth` and `game_abandoned` |
 | `error` | A caught error | `where`, `message` | What breaks in the field |
+
+**Leaving an official Daily after its deciding release** (from the QA-daily-retry fix, Dec 2026; note the deploy date). The run is over at that release, so `daily_completed` and `daily_official` are sent then (normally after a 250 ms wait; see "Two tabs" for a page that is hidden or left sooner). If the player quits, reloads or closes before the results, neither `game_completed` nor `game_abandoned` / `daily_abandoned` follows: that `game_started` has no matching end event. Count official runs with `daily_completed`, not `game_completed`. Before the fix such a run sent both abandon events and no `daily_completed`, and could be played again. Official Daily durations (`durS` in `daily_completed`, `daily_full_court_made` and `game_completed`) stop at the release, about 1 s shorter than before; practice, warm-up and Quick Play still count to the landing.
+
+The same silence applies to the other modes, later: a practice, warm-up or Quick Play run left during its finish beat, after the last ball has landed, sends no end event either.
+
+**Leaving mid-run and coming back.** If the page is left before the deciding release and the browser later restores it (back button), the run is still there, paused, and can be finished. One official run then sends, in order: `game_started`, `daily_started`, `game_abandoned`, `daily_abandoned` (`how: left`), then `daily_completed`, `daily_official`, `game_completed`. The abandon can't be taken back, so abandons are slightly overcounted. An abandon is sent at most once per run, and `daily_completed` still means one finished official run.
+
+**Two tabs.** `practice` says what a run turned out to be, not what it was when it started. If another tab finishes the day's official run first, the slower run sends `game_started` and `daily_started` as official, then `game_completed` (or `game_abandoned`) with `practice: true` and no `daily_completed`, `daily_official` or `daily_abandoned`. Tabs released within milliseconds of each other are told apart 250 ms later. That is best effort, because browser storage has no lock across tabs.
+
+A page hidden or left inside those 250 ms sends its Daily events at once if the day's official run was started only once on that device. If it was started more than once (a second tab, or a player who quit before release and started again), it can't know which run was kept, so it says nothing unless it is still alive when the wait ends.
+
+**Known limits, until a server decides attempts:**
+- **Count players by `daily_date`, not events.** For participation, use users with a `daily_completed` per `daily_date`. Raw `daily_completed` counts can be slightly high or low.
+- **A rare simultaneous release can leave inconsistent sequences:** two `daily_completed` for one browser and date, or none.
+- **One run can send `daily_completed` and later `game_completed` with `practice: true`,** if the page was leaving during a race, or the kept result changed after the report. The stored result, not the first event, says which run counted.
+- **Delivery is best effort.** A closing page may never hear that it is closing. `daily_completed` can be missing for a result that is safely on the device.
+- Deciding attempts on the server is the complete solution.
 
 ### The run summary (`game_completed`)
 

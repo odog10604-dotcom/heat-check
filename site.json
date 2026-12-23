@@ -10,6 +10,11 @@
   "backgroundColor": "#2b1e3a",
   "shareImage": { "path": "site/share.png", "width": 1200, "height": 630, "alt": "Heat Check! A flaming basketball next to the game's logo." },
   "twitterSite": "",
+  "contactEmail": "odog10604@gmail.com",
+  "privacyUpdated": "December 23, 2026",
+  "analyticsOnByDefault": ["US"],
+  "oldHosts": ["heat-check-omega.vercel.app"],
+  "adsensePublisherId": "",
   "offline": true,
   "ga4": ""
 }

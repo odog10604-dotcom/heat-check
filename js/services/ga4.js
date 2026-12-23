@@ -70,9 +70,13 @@ export function toGa(name, d) {
   return [gaName, params];
 }
 
-/** Start GA4 for a measurement id. Returns a sink `(name, data) => void`, or null if analytics stays off. */
-export function createGa4(id, { debug = false } = {}) {
-  if (typeof window === 'undefined' || !GA_ID.test(id || '')) return null;
+/**
+ * Start GA4 for a measurement id. Returns a sink `(name, data) => void`, or null if analytics stays off.
+ * `allowed()` is asked before every event: one refused is dropped, never kept for later. `sink.sync()` tells Google's own
+ * script the same thing through its opt-out switch, which also covers what gtag.js sends by itself.
+ */
+export function createGa4(id, { debug = false, choice = null, deniedRegions = [], allowed = () => true } = {}) {
+  if (typeof window === 'undefined' || !GA_ID.test(id || '') || choice === 'denied') return null;   // opted out: Google is never contacted
   try {
     const w = window;
     w.dataLayer = w.dataLayer || [];
@@ -80,25 +84,39 @@ export function createGa4(id, { debug = false } = {}) {
     w.gtag = w.gtag || function gtag() { w.dataLayer.push(arguments); };
     const loc = cleanLocation();
     w.gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });   // no ads, no ad profiles
+    // A second safety net (consent.js decides first): Google itself denies analytics cookies in these regions, unless the visitor opted in.
+    if (choice !== 'granted' && deniedRegions.length) w.gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', region: deniedRegions });
     w.gtag('js', new Date());
     w.gtag('set', { page_location: loc });
     w.gtag('config', id, { page_location: loc, allow_google_signals: false, allow_ad_personalization_signals: false, ...(debug ? { debug_mode: true } : {}) });
+    let loaded = false, running = false;
+    const sync = () => {
+      const ok = allowed(); w['ga-disable-' + id] = !ok;
+      if (!ok && !running) for (let i = w.dataLayer.length - 1; i >= 0; i--) if (w.dataLayer[i][0] === 'event') w.dataLayer.splice(i, 1);   // still waiting for Google's script: never sent
+      return ok;
+    };
     const load = () => {
       try {
+        if (loaded || !sync()) return;                      // opted out before the script was even requested
+        loaded = true;
         const s = document.createElement('script');
         s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(id);
+        s.onload = () => { running = true; };               // from here on the queue is Google's
         s.onerror = () => { if (debug) console.warn('[analytics] gtag.js did not load (blocked or offline): GA4 is off for this visit'); };
         document.head.appendChild(s);
       } catch { /* analytics never breaks the game */ }
     };
     if (document.readyState === 'complete') setTimeout(load, 0); else w.addEventListener('load', load, { once: true });
-    return (name, data) => {
+    const sink = (name, data) => {
       try {
+        if (!sync()) return;
         const e = toGa(name, data);
         if (!e) return;
         w.gtag('event', e[0], e[1]);
         if (debug) console.log(`%c[ga4] ${e[0]}`, 'color:#4285f4;font-weight:bold', e[1]);
       } catch { /* analytics never breaks the game */ }
     };
+    sink.sync = () => { try { sync(); } catch { /* analytics never breaks the game */ } };
+    return sink;
   } catch { return null; }
 }

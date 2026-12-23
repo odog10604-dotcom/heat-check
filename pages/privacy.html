@@ -1,0 +1,52 @@
+<!-- {"title": "Privacy", "description": "What Heat Check! stores on your device, how it uses Google Analytics, how to turn analytics off, and what would change if the site shows ads."} -->
+<h1>Privacy</h1>
+<p><b>Last updated:</b> {{updated}}</p>
+<p class="lede">The short version: there are no accounts, we never ask for your name or email to play, your game progress stays on your device, and we use Google Analytics to see how the game is used.</p>
+
+<h2>What is saved on your device</h2>
+<p>The game saves these in your browser's local storage. Nothing in them is uploaded to us.</p>
+<ul>
+<li><b>Your game progress</b> (<code>heatcheck.v1</code>): best scores, unlocks, Daily results, the last character and court you picked, whether sound is off. Saved Daily results include the timing of each shot.</li>
+<li><b>Your analytics choice</b> (<code>heatcheck.consent.v1</code>), if you made one: on or off. A second entry (<code>heatcheck.consent.set</code>) only notes that you chose. If the choice itself goes missing, or the browser won't let us read it, analytics stays off until you choose again.</li>
+<li><b>An anonymous player</b> (<code>site.player.v1</code>): a random id and a made-up display name, which you can change on the leaderboard. The id is not sent to Google Analytics, and neither is the name. The current leaderboard runs on your device, with simulated rivals.</li>
+<li><b>A copy of the game</b> in the browser's cache, so it can open without a connection.</li>
+</ul>
+<p>To remove all of it, clear this site's data in your browser settings. That also erases your progress, and we can't restore it. It erases your analytics choice too, so the rule for your country applies again: on in the United States, or asked again elsewhere.</p>
+
+<h2>Analytics</h2>
+<p>We use Google Analytics 4 to improve the game: to see whether the difficulty is right, whether people come back, and which parts get played. The text pages, like this one, don't load it. When analytics is on, Google receives:</p>
+<ul>
+<li>ordinary visit information, such as your device type, browser, approximate location worked out from your IP address, the page address, and the site you came from;</li>
+<li>game events, such as a game starting or finishing, the mode, character and court, the score, how far you got, your streaks, how long the game took and how many you've played this visit, whether someone used Share, and where in the game an error happened. Share events carry the result, not what you wrote or who you sent it to.</li>
+</ul>
+<p>Google Analytics normally sets cookies named <code>_ga</code> and <code>_ga_</code> followed by an id. They hold a random number that lets it recognise a returning browser, and they last up to two years. Advertising storage, Google signals and ad personalisation are turned off.</p>
+<p>We don't send Google your name, your player name or your player id. The cookie number, device details and location can still count as personal data under some laws, so we treat analytics as your choice:</p>
+<ul>
+<li><b>In the United States,</b> analytics is on unless you turn it off, and the game doesn't stop to ask.</li>
+<li><b>In every other country,</b> analytics is off until you say yes. The game asks once per visit, on the home screen, until you answer. Until you accept, Google Analytics isn't loaded and nothing is sent to it.</li>
+<li><b>If we can't tell where you are,</b> analytics stays off and the game doesn't ask.</li>
+</ul>
+<p>Our host works out your country from your internet connection and tells the game only which of these rules applies. A VPN can make that wrong. We don't store the answer.</p>
+<p><b>Global Privacy Control:</b> if your browser sends this signal, analytics is off, wherever you are and whatever you chose here before. We don't respond to the older "Do Not Track" setting.</p>
+<p><b>Your choice:</b> open <a href="/?privacy">Privacy settings</a>, also linked on the game's home screen, to turn analytics on or off at any time. Your choice is remembered in this browser and applies in every country. Turning it off stops Google Analytics from loading on this browser and removes its cookies. If your browser can't save that choice, analytics is still off until you reload or close the page, and the game tells you that you may need to turn it off again. The game plays exactly the same. You can read <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from sites that use its services</a>.</p>
+
+<h2>Hosting</h2>
+<p>The site is hosted by Vercel. Like any web host, it processes your IP address and basic request details to deliver the pages and keep the service secure.</p>
+
+<h2>Sharing</h2>
+<p>Nothing is shared unless you use the Share button. It copies text or an image, or opens your device's own share menu. Links in shared text carry a general tag saying the visit came from a share. It is the same for everyone and doesn't identify you.</p>
+
+<h2>Advertising</h2>
+<p>The site does not show ads today. It may show Google ads in the future. If it does:</p>
+<ul>
+<li>Third-party vendors, including Google, may use cookies to serve ads based on your earlier visits to this site or other sites.</li>
+<li>Google's advertising cookies let it and its partners serve ads based on your visits to this and other sites on the internet.</li>
+<li>You can turn off personalised ads in <a href="https://adssettings.google.com/">Google's ad settings</a>, and opt out of some other vendors at <a href="https://www.aboutads.info/">aboutads.info</a>.</li>
+<li>Visitors in regions that require it will be asked for consent through Google's own consent tool, and this page will be updated.</li>
+</ul>
+
+<h2>What we don't do</h2>
+<p>We don't sell your information, run accounts, or ask for your email, phone number or payment details.</p>
+
+<h2>Contact</h2>
+<p>Questions about this page: {{contact}}. If you write to us, we use your message and address only to answer you. If the site's practices change, this page and its date will change too.</p>
