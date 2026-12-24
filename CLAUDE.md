@@ -54,6 +54,7 @@ Vanilla JS (ES modules) + Canvas 2D + WebAudio. All art is drawn in code and all
 | `tests/daily-lock.html`, `.js` | Browser test for the official Daily's save, consent and two-tab labels (see "Officiality"). `tests/region/*.json` stand in for the host's answer. Not in `dist/` |
 | `tests/two_tabs.py` | The same questions in two real Chrome tabs (Google blocked). Not in `dist/` |
 | `tools/make_site_images.py` | Redraws the placeholder icons and share image. The only thing that needs Pillow |
+| `tools/ga4_export.py`, `tests/test_ga4_export.py` | Saves fixed, read-only GA4 reports to `~/heatcheck-private/exports/` for the Growth Analyst; the owner starts it. Its key is in the macOS Keychain. **Never put exports, reports, the property ID or a key in this public repo.** See `docs/ANALYTICS.md`, "Reading GA4 data". Not in `dist/` |
 | `serve.py` | Local dev server: static files with `Cache-Control: no-store` |
 | `.claude/launch.json` | Preview-server config for Claude Code (runs `serve.py` on port 5173) |
 

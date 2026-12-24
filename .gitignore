@@ -24,6 +24,30 @@ Desktop.ini
 .env.*
 *.pem
 *.key
+*.p8
+*.p12
+*.pfx
+.netrc
+*credential*.json
+*client_secret*.json
+*service-account*.json
+*service_account*.json
+key.json
+*-key.json
+# Google names a service-account key <project>-<12 hex digits>.json; a second download adds " (1)"
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*.json
+
+# Private player data and its config. They live in ~/heatcheck-private, never here
+heatcheck-private/
+/exports/
+/reports/
+ga4.json
+*.csv
+# an export folder (2026-12-24_054407) or a saved agent report, copied in by mistake
+20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9]*/
+20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-growth-analyst*.md
+20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-gameplay-analyst*.md
+20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-qa-reviewer*.md
 
 # Logs and scratch
 *.log

@@ -22,9 +22,62 @@ To switch it off: delete the variable (and leave `"ga4"` empty) and redeploy.
 - **Automatically from GA4:** `page_view` (on load), `session_start`, `first_visit`, `user_engagement`, device category, browser, country, traffic source/medium/campaign (from the referrer and `utm_*` parameters), and the standard user, retention and cohort reports. The game does not build its own sessions or user ids.
 - **From the game:** the events in the table below marked **GA4**, translated in `GA_EVENTS` (`ga4.js`) to snake_case parameters. Every one also carries `app_build`. Catalogue events not in `GA_EVENTS` (for example `game_loaded`, `daily_official`, `ad_shown`) are not sent to GA4.
 
-Common parameters on the game events: `mode` (`quick_play` / `daily`), `run_type` (`quick` / `official` / `practice` / `warmup`), `character`, `map`, `modifier` (`classic` when none), `daily_date` (daily and warm-up only).
+Parameters by event, as GA4 receives them. This is `GA_EVENTS` in `ga4.js`; the tables under "Events" use the game's internal names (`how`, `via`, `nth`, `durS`, `maxHeat`), which GA4 never sees.
 
-To see custom parameters in standard reports, register them in GA4 (**Admin → Custom definitions**) as event-scoped dimensions (`mode`, `run_type`, `character`, `map`, `modifier`, `daily_date`, `method`, `previous_run_type`) and metrics (`score`, `makes`, `heat_level_reached`, `duration_seconds`, `milestone`). They are recorded either way; registering only makes them reportable. It is not retroactive.
+| Event | Parameters |
+| --- | --- |
+| `game_started` | `mode`, `run_type`, `format`, `character`, `map`, `modifier`, `daily_date`, `entry`, `game_number` |
+| `game_completed` | the first seven of `game_started`, plus `score`, `makes`, `perfects`, `money_balls`, `heat_level_reached`, `best_streak`, `shots`, `duration_seconds`, `game_number`, `replay_number` |
+| `game_abandoned` | the first seven of `game_started`, plus `shots`, `score`, `reason`, `game_number` |
+| `daily_viewed` | `daily_date`, `daily_number`, `already_played` |
+| `daily_started` | `daily_date`, `daily_number`, `character`, `map`, `format` |
+| `daily_completed` | `daily_date`, `daily_number`, `score`, `makes`, `character`, `map`, `format`, `duration_seconds`, `daily_stage_reached`, `daily_distance_reached`, `daily_shots_survived`, `daily_full_court_made`, `perfects`, `new_personal_best` |
+| `daily_abandoned` | `daily_date`, `daily_number`, `daily_stage_reached`, `daily_distance_reached`, `daily_shots_survived`, `reason` |
+| `daily_full_court_made` | `daily_date`, `daily_number`, `character`, `perfects`, `duration_seconds`, `run_type` |
+| `daily_warmup_started` | `daily_date`, `character`, `map` |
+| `daily_warmup_to_official` | `daily_date`, `character`, `warmups` |
+| `replay_clicked` | `previous_mode`, `previous_run_type`, `previous_score` |
+| `share_clicked` | `mode`, `method`, `score`, `daily_number`, `daily_distance_reached`, `new_personal_best`, `daily_full_court_made` |
+| `character_selected` | `character`, `mode` |
+| `dark_horse_progress` | `milestone`, `unlocked`, `games_played` |
+| `dark_horse_unlocked` | `games_played`, `makes` |
+| `new_high_score` | `score`, `previous_best`, `games_played` |
+| `leaderboard_viewed` | `daily_number`, `already_played` |
+| `app_error` | `where` |
+
+Values: `mode` `quick_play` / `daily` (a warm-up is `quick_play`). `run_type` `quick` / `official` / `practice` / `warmup`; on `daily_full_court_made` it is only `official` or `practice`, and a warm-up says `practice`. `format` `contest` / `distance`. `modifier` is `classic` when none, which is always the case in production. `daily_date` is on Daily and warm-up runs only. Booleans arrive as the text `true` / `false`.
+
+### Custom definitions
+
+GA4 records every parameter, but reports and the API only show the ones registered in **Admin → Custom definitions**. Registering is not retroactive: earlier events show `(not set)`. **Ours started filling on the evening of Dec 22, 2026 (US Eastern)**, inferred from the first export: nothing that needs one, such as Quick Play against practice, scores or Daily stages, can be read for earlier dates. These 22 are the ones to have, all **event-scoped**. The same list is `EXPECTED` in `tools/ga4_export.py`, whose `check` command compares it with what is really registered, and is repeated in the Growth Analyst's instructions; `tests/test_ga4_export.py` fails if the copies differ.
+
+| # | Display name | Parameter | Kind |
+| --- | --- | --- | --- |
+| 1 | Run type | `run_type` | Dimension |
+| 2 | Game format | `format` | Dimension |
+| 3 | Game mode | `mode` | Dimension |
+| 4 | Daily date | `daily_date` | Dimension |
+| 5 | Daily stage reached | `daily_stage_reached` | Dimension |
+| 6 | Daily full court made | `daily_full_court_made` | Dimension |
+| 7 | New personal best | `new_personal_best` | Dimension |
+| 8 | Daily already played | `already_played` | Dimension |
+| 9 | Game entry | `entry` | Dimension |
+| 10 | Game number in visit | `game_number` | Dimension |
+| 11 | Abandon reason | `reason` | Dimension |
+| 12 | Shots taken | `shots` | Dimension |
+| 13 | Previous run type | `previous_run_type` | Dimension |
+| 14 | App build | `app_build` | Dimension |
+| 15 | Court map | `map` | Dimension |
+| 16 | Heat level reached | `heat_level_reached` | Dimension |
+| 17 | Dark Horse milestone | `milestone` | Dimension |
+| 18 | Error location | `where` | Dimension |
+| 19 | Daily distance reached | `daily_distance_reached` | Metric (feet) |
+| 20 | Game score | `score` | Metric |
+| 21 | Shots made | `makes` | Metric |
+| 22 | Game duration | `duration_seconds` | Metric (seconds) |
+
+- `character` and `method` fill GA4's own Character and Method dimensions. Register them only if those show `(not set)`.
+- Not registered on purpose, because no decision needs them yet: `modifier` (always `classic`), `daily_number`, `daily_shots_survived`, `replay_number`, `previous_mode`, `unlocked`, `perfects`, `money_balls`, `best_streak`, `warmups`, `previous_score`, `previous_best`, `games_played`.
 
 Recommended GA4 settings: **Admin → Data streams → Enhanced measurement**: turn off *Page changes based on browser history events* (the back-button guard uses `history.pushState`; it does not change the URL, but this keeps page views to real loads), and *Site search*, *Form interactions*, *Video engagement* (none apply).
 
@@ -45,7 +98,7 @@ Recommended GA4 settings: **Admin → Data streams → Enhanced measurement**: t
 
   A saved choice counts in every country. **Privacy settings** on Home changes it.
 - **How the country is known.** `/region.json` is a set of Vercel rewrites (`region_rewrites()` in `build.py`) on the `x-vercel-ip-country` header, which Vercel sets from the connection. The page gets a rule, never the country. It is asked at every load, when a page is restored, and when it comes back into view after an hour. Events that happen before the answer wait in memory, and are thrown away unless analytics turns out to be allowed. On a host without these rewrites the answer is a 404: **no analytics for anyone who hasn't pressed ALLOW**.
-- **What this does to the numbers.** Outside the US only people who accept are counted. Compare countries, and dates before and after this change, with care.
+- **What this does to the numbers.** Since the release of Dec 23, 2026, outside the US only people who accept are counted. Compare countries, and dates before and after this change, with care.
 - **An opt-out reaches pages that are already open.** The stored choice is read again before every event, and pages restored by the back button check on the way in. Refused events are dropped, and so are events still waiting to be sent (for Google's script to load, or for the next batch to the API), so allowing analytics later never sends the past. Google's own automatic events are stopped with its `ga-disable-<id>` switch. A page that loaded opted out stays off until its next load. If the browser can't save an ALLOW, nothing changes. If it can't save a TURN OFF, analytics is off anyway until that page is loaded again, waiting events are discarded, and the visitor is told it may need to be chosen again.
 - **Where the choice lives.** `heatcheck.consent.v1` holds `granted` or `denied`, apart from the game save, so saving progress can't undo it. `heatcheck.consent.set` records that a choice was stored here once. What storage says is all that counts; the page's memory can only turn analytics off.
 
@@ -78,6 +131,27 @@ Shared text links carry `utm_source=share&utm_medium=social` and `utm_campaign=d
 ## See events while developing
 
 Add `?analytics` to the URL, or run `localStorage.setItem('hc.analytics', '1')` once. Each event prints to the console, with a warning for any field that was dropped. `services.analytics.recent()` returns the last 100.
+
+## Reading GA4 data (private exports)
+
+`tools/ga4_export.py` saves a fixed set of reports to `~/heatcheck-private/exports/<UTC date>_<time>/`: one CSV per report and a `manifest.json` with the periods, the property's time zone, data-quality warnings, skipped reports and the registered custom definitions. The Growth Analyst reads those files and has no connection to Google. The owner starts every export; nothing is scheduled. **This repository is public: exports, reports, the property ID and the key never go in it.**
+
+Run commands from the project folder as `/usr/bin/python3 -I tools/ga4_export.py <command>`:
+
+| Command | What it does |
+| --- | --- |
+| `setup --property <number>` | Creates the private folders and saves the numeric property ID |
+| `import-key <file>` | Moves a service-account key file into the Keychain, reads it back to check, then deletes the file. Own Terminal only |
+| `plan` | Prints every request. No key, no network |
+| `check` | Compares the registered custom definitions with the list above |
+| `export [--days 28] [--end YYYY-MM-DD]` | Saves the reports: the last 28 days and the 28 before, ending two days ago because GA4 takes up to 48 hours |
+| `status`, `remove-key` | What is set up; delete the key from the Keychain |
+
+- **Access:** a service account with **Viewer** on this one GA4 property and **no** Google Cloud roles. Only the Google Analytics Data API is enabled. Tokens ask for `analytics.readonly`.
+- **Key:** in the login Keychain as `heatcheck-ga4-reader`, with no trusted applications, so macOS asks at every use. Click **Allow**, never **Always Allow**: that would let any program on the Mac read it silently. If it happens, run `remove-key`, delete the key in Google Cloud and import a new one.
+- **Old address:** heat-check-omega.vercel.app is only in the `hosts` report. Until Dec 24, 2026, 06:04 UTC (1:04 am US Eastern) its home page served the game, with its own saves, instead of redirecting. After that its players count on www, where they look new.
+- **Limits:** averages only for scores (no median). Retention is by first visit, not first game. Playing the Daily on several dates can't be counted here; that needs a GA4 Exploration or BigQuery.
+- **Tests:** `/usr/bin/python3 -I tests/test_ga4_export.py` (made-up keys, temporary keychain, no network).
 
 ## Design rules
 
