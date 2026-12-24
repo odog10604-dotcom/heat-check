@@ -196,7 +196,8 @@ def vercel_config(site):
     }
     cfg['rewrites'] = region_rewrites(site)
     if site['url']:
-        cfg['redirects'] = [{'source': '/:path*', 'has': [{'type': 'host', 'value': h}], 'destination': f'{site["url"]}/:path*', 'permanent': True}
+        # '/(.*)', not '/:path*': on Vercel that one matches every path except the home page
+        cfg['redirects'] = [{'source': '/(.*)', 'has': [{'type': 'host', 'value': h}], 'destination': f'{site["url"]}/$1', 'permanent': True}
                             for h in site.get('oldHosts', [])]
     return json.dumps(cfg, indent=2) + '\n'
 

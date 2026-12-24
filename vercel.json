@@ -161,14 +161,14 @@
   ],
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/(.*)",
       "has": [
         {
           "type": "host",
           "value": "heat-check-omega.vercel.app"
         }
       ],
-      "destination": "https://www.gameheatcheck.com/:path*",
+      "destination": "https://www.gameheatcheck.com/$1",
       "permanent": true
     }
   ]
