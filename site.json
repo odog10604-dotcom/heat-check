@@ -8,6 +8,7 @@
   "locale": "en_US",
   "themeColor": "#2b1e3a",
   "backgroundColor": "#2b1e3a",
+  "icons": "site/christmas",
   "shareImage": { "path": "site/share-christmas.png", "width": 1200, "height": 630, "alt": "Heat Check! Christmas Edition. Three cartoon hoopers in Santa hats and a mystery silhouette on a snowy New York rooftop at night." },
   "twitterSite": "",
   "contactEmail": "odog10604@gmail.com",

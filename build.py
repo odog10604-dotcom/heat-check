@@ -70,9 +70,10 @@ def load_site():
     if url and not url.startswith('https://'):
         sys.exit('build.py: "url" in site.json must start with https:// (or be empty until there is a domain)')
     site['url'] = url
-    missing = [f for f in ICONS + [Path(site['shareImage']['path']).name] if not (ROOT / 'site' / f).is_file()]
+    site['icons'] = (site.get('icons') or 'site').strip('/')       # the folder the icons come from: site, or a seasonal set inside it
+    missing = [f for f in [f"{site['icons']}/{i}" for i in ICONS] + [site['shareImage']['path']] if not (ROOT / f).is_file()]
     if missing:
-        sys.exit(f'build.py: missing in site/: {", ".join(missing)} (run python3 tools/make_site_images.py)')
+        sys.exit(f'build.py: missing: {", ".join(missing)} (run python3 tools/make_site_images.py)')
     return site
 
 
@@ -100,9 +101,9 @@ def head_block(site, url, ga4=''):
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
         '<meta name="format-detection" content="telephone=no">',
         '<link rel="manifest" href="manifest.webmanifest">',
-        '<link rel="icon" href="site/favicon.ico" sizes="48x48">',
-        '<link rel="icon" href="site/favicon.png" type="image/png" sizes="96x96">',
-        '<link rel="apple-touch-icon" href="site/apple-touch-icon.png">',
+        f'<link rel="icon" href="{site["icons"]}/favicon.ico" sizes="48x48">',
+        f'<link rel="icon" href="{site["icons"]}/favicon.png" type="image/png" sizes="96x96">',
+        f'<link rel="apple-touch-icon" href="{site["icons"]}/apple-touch-icon.png">',
         '<meta property="og:type" content="website">',
         f'<meta property="og:site_name" content="{a(site["name"])}">',
         f'<meta property="og:title" content="{a(site["title"])}">',
@@ -143,9 +144,9 @@ def manifest(site):
         'background_color': site['backgroundColor'], 'theme_color': site['themeColor'],
         'lang': site['lang'], 'categories': ['games', 'sports'],
         'icons': [
-            {'src': 'site/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
-            {'src': 'site/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
-            {'src': 'site/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'},
+            {'src': f'{site["icons"]}/icon-192.png', 'sizes': '192x192', 'type': 'image/png'},
+            {'src': f'{site["icons"]}/icon-512.png', 'sizes': '512x512', 'type': 'image/png'},
+            {'src': f'{site["icons"]}/icon-maskable-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'},
         ],
     }, indent=2, ensure_ascii=False) + '\n'
 
@@ -236,9 +237,9 @@ def text_page(site, name, folder):
 <meta property="og:site_name" content="{a(site["name"])}">
 <meta property="og:title" content="{a(title)}">
 <meta property="og:description" content="{a(info["description"])}">
-{absolute}<link rel="icon" href="/site/favicon.ico" sizes="48x48">
-<link rel="icon" href="/site/favicon.png" type="image/png" sizes="96x96">
-<link rel="apple-touch-icon" href="/site/apple-touch-icon.png">
+{absolute}<link rel="icon" href="/{site["icons"]}/favicon.ico" sizes="48x48">
+<link rel="icon" href="/{site["icons"]}/favicon.png" type="image/png" sizes="96x96">
+<link rel="apple-touch-icon" href="/{site["icons"]}/apple-touch-icon.png">
 <link rel="stylesheet" href="/{folder}/css/pages.css">
 </head>
 <body>
@@ -353,7 +354,7 @@ def main():
     (DIST / 'manifest.webmanifest').write_text(manifest(site))
 
     code = sorted(str(p.relative_to(DIST)) for p in (DIST / folder).rglob('*') if p.is_file())
-    precache = ['./', 'manifest.webmanifest', 'site/favicon.ico', 'site/favicon.png', 'site/icon-192.png'] + code
+    precache = ['./', 'manifest.webmanifest', *(f'{site["icons"]}/{i}' for i in ('favicon.ico', 'favicon.png', 'icon-192.png'))] + code
     (DIST / 'sw.js').write_text(SW_ON % {'build': build, 'files': json.dumps(precache, indent=1)} if offline else SW_OFF)
 
     home = f'{url}/' if url else '/'

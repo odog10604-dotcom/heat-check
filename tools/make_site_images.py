@@ -1,14 +1,18 @@
 """Draw the site's icons and social share image into site/.
 
-    python3 tools/make_site_images.py
+    python3 tools/make_site_images.py              the usual icons and share image, into site/
+    python3 tools/make_site_images.py christmas    the Christmas icons only, into site/christmas/
+
+Which set the site uses is "icons" in site.json.
 
 These are PLACEHOLDERS in the game's own style (a flaming basketball), so the site has a real favicon, home-screen
 icon and link preview from day one. Replace them with final art by overwriting the files in site/ at the same sizes.
 
 Only this tool needs Pillow (`pip install pillow`). The game and build.py do not: the PNGs are committed.
 """
+import sys
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 OUT = Path(__file__).resolve().parent.parent / 'site'
 INK, GOLD, HOT, RED, BALL = (43, 30, 58), (255, 210, 63), (255, 122, 26), (255, 59, 47), (255, 138, 31)
@@ -20,27 +24,32 @@ FLAME = [(-.36, .20), (-.43, -.05), (-.31, -.30), (-.25, -.13), (-.12, -.50), (-
          (.21, -.27), (.31, -.40), (.43, -.05), (.36, .20), (0, .40)]
 
 
-def gradient(w, h):
+PINE_TOP, PINE_BOTTOM = (38, 122, 82), (12, 56, 42)   # the Christmas icons' background
+HAT, HAT_DARK, FUR = (222, 40, 58), (168, 22, 44), (255, 250, 242)
+
+
+def gradient(w, h, top=BG_TOP, bottom=BG_BOTTOM):
     img = Image.new('RGB', (w, h))
     px = ImageDraw.Draw(img)
     for y in range(h):
         t = y / max(1, h - 1)
-        px.line([(0, y), (w, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(BG_TOP, BG_BOTTOM)))
+        px.line([(0, y), (w, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
     return img
 
 
-def mark(img, cx, cy, u):
+def mark(img, cx, cy, u, flames=True):
     """The flaming basketball, centred on (cx, cy); `u` is the size of one unit (the mark is about 1 unit across)."""
     d = ImageDraw.Draw(img)
 
     def pts(scale, dy=0):
         return [(cx + x * scale * u, cy + (y * scale + dy) * u) for x, y in FLAME]
     lw = max(2, round(u * .045))
-    outer = pts(1)
-    d.polygon(outer, fill=RED)
-    d.line(outer + outer[:2], fill=INK, width=lw, joint='curve')
-    d.polygon(pts(.74, .06), fill=HOT)
-    d.polygon(pts(.5, .12), fill=GOLD)
+    if flames:
+        outer = pts(1)
+        d.polygon(outer, fill=RED)
+        d.line(outer + outer[:2], fill=INK, width=lw, joint='curve')
+        d.polygon(pts(.74, .06), fill=HOT)
+        d.polygon(pts(.5, .12), fill=GOLD)
     r, by = .29 * u, cy + .13 * u
     box = [cx - r, by - r, cx + r, by + r]
     d.ellipse(box, fill=BALL, outline=INK, width=lw)
@@ -57,10 +66,51 @@ def mark(img, cx, cy, u):
     ImageDraw.Draw(img).ellipse(box, outline=INK, width=lw)
 
 
-def icon(size, scale, rounded=False):
+def curve(*segments):
+    """Points along joined cubic curves, each given as (start, control, control, end)."""
+    out = []
+    for a, b, c, e in segments:
+        for i in range(25):
+            t, q = i / 24, 1 - i / 24
+            out.append(tuple(q**3 * a[k] + 3 * q * q * t * b[k] + 3 * q * t * t * c[k] + t**3 * e[k] for k in (0, 1)))
+    return out
+
+
+def santa_hat(img, cx, cy, u):
+    """A Santa hat sitting on the ball that mark() draws with the same numbers. Few, fat shapes: it has to read at 16 px."""
+    d, lw = ImageDraw.Draw(img), max(2, round(u * .045))
+    at = lambda pts: [(cx + x * u, cy + y * u) for x, y in pts]
+
+    def blob(x, y, r, fill, grow=0):
+        d.ellipse([cx + (x - r) * u - grow, cy + (y - r) * u - grow, cx + (x + r) * u + grow, cy + (y + r) * u + grow], fill=fill)
+    cone = at(curve(((-.27, -.06), (-.25, -.36), (-.06, -.56), (.14, -.50)), ((.14, -.50), (.32, -.45), (.42, -.30), (.42, -.13)),
+                    ((.42, -.13), (.36, -.24), (.29, -.27), (.22, -.27)), ((.22, -.27), (.26, -.20), (.27, -.13), (.27, -.06))))
+    d.polygon(cone, fill=HAT)
+    d.polygon(at(curve(((.22, -.27), (.16, -.32), (.08, -.33), (.02, -.31)), ((.02, -.31), (.12, -.25), (.17, -.16), (.18, -.06)),
+                       ((.18, -.06), (.21, -.06), (.24, -.06), (.27, -.06)), ((.27, -.06), (.27, -.13), (.26, -.20), (.22, -.27)))), fill=HAT_DARK)
+    d.line(cone + cone[:2], fill=INK, width=lw, joint='curve')
+    puffs = [(-.29, -.02, .085), (-.15, -.055, .09), (0, -.065, .092), (.15, -.055, .09), (.29, -.02, .085)]
+    for x, y, r in puffs:
+        blob(x, y, r, INK, lw)
+    for x, y, r in puffs:
+        blob(x, y, r, FUR)
+    blob(.42, -.09, .085, INK, lw)
+    blob(.42, -.09, .085, FUR)
+
+
+def icon(size, scale, rounded=False, christmas=False):
     s = size * SS
-    img = gradient(s, s)
-    mark(img, s / 2, s * .52, s * scale)
+    img = gradient(s, s, PINE_TOP, PINE_BOTTOM) if christmas else gradient(s, s)
+    u = s * scale
+    if christmas:   # no flames: red on a red hat turns to mush at small sizes. A warm glow keeps the heat
+        cx, cy = s / 2 - .05 * u, s / 2 + .08 * u
+        glow = Image.new('L', (s, s), 0)
+        ImageDraw.Draw(glow).ellipse([s / 2 - .42 * u, s / 2 - .42 * u, s / 2 + .42 * u, s / 2 + .42 * u], fill=150)
+        img.paste(Image.new('RGB', (s, s), GOLD), (0, 0), glow.filter(ImageFilter.GaussianBlur(.12 * u)))
+        mark(img, cx, cy, u, flames=False)
+        santa_hat(img, cx, cy - .05 * u, u)
+    else:
+        mark(img, s / 2, s * .52, u)
     img = img.resize((size, size), Image.LANCZOS)
     if rounded:   # browser tabs show the favicon as-is, so give it its own rounded corners
         mask = Image.new('L', (s, s), 0)
@@ -94,16 +144,25 @@ def share_image(w=1200, h=630):
     return img.resize((w, h), Image.LANCZOS)
 
 
+def icons(out, christmas=False):
+    out.mkdir(exist_ok=True)
+    icon(512, .86, christmas=christmas).save(out / 'icon-512.png', optimize=True)
+    icon(192, .86, christmas=christmas).save(out / 'icon-192.png', optimize=True)
+    icon(512, .70 if christmas else .62, christmas=christmas).save(out / 'icon-maskable-512.png', optimize=True)   # art inside the centre 80%: any mask shape is safe
+    icon(180, .80, christmas=christmas).save(out / 'apple-touch-icon.png', optimize=True)
+    icon(96, .92, True, christmas).save(out / 'favicon.png', optimize=True)
+    icon(64, .92, True, christmas).save(out / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
+
+
 def main():
-    OUT.mkdir(exist_ok=True)
-    icon(512, .86).save(OUT / 'icon-512.png', optimize=True)
-    icon(192, .86).save(OUT / 'icon-192.png', optimize=True)
-    icon(512, .62).save(OUT / 'icon-maskable-512.png', optimize=True)   # art inside the centre 80%: any mask shape is safe
-    icon(180, .80).save(OUT / 'apple-touch-icon.png', optimize=True)
-    icon(96, .92, rounded=True).save(OUT / 'favicon.png', optimize=True)
-    icon(64, .92, rounded=True).save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
-    share_image().save(OUT / 'share.png', optimize=True)
-    for p in sorted(OUT.iterdir()):
+    christmas = sys.argv[1:] == ['christmas']
+    if sys.argv[1:] and not christmas:
+        raise SystemExit('make_site_images.py: the only option is "christmas"')
+    out = OUT / 'christmas' if christmas else OUT
+    icons(out, christmas)
+    if not christmas:
+        share_image().save(OUT / 'share.png', optimize=True)
+    for p in sorted(p for p in out.iterdir() if p.is_file()):
         print(f'{p.name:26} {p.stat().st_size / 1024:6.1f} KB')
 
 
