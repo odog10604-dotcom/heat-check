@@ -1,7 +1,7 @@
 """Tests for tools/run_agent.py.
 
     /usr/bin/python3 -I tests/test_run_agent.py            SIMULATED: a stand-in for Claude, no network, nothing private
-    /usr/bin/python3 -I tests/test_run_agent.py --live     REAL Claude Code sessions (small model, needs your login; about a minute)
+    /usr/bin/python3 -I tests/test_run_agent.py --live     REAL Claude Code sessions (small model, needs your login; one or two minutes)
 
 Every test works on a throwaway copy of the project with its own fingerprints, lock, log and reports folder, so nothing in
 ~/heatcheck-agents or ~/heatcheck-private changes. The stand-in really runs the guard it is given. Not in dist/.
@@ -11,6 +11,7 @@ import importlib.util
 import io
 import json
 import os
+import pty
 import shutil
 import signal
 import subprocess
@@ -41,7 +42,7 @@ if MODE == 'no-restricted':
     sys.exit("error: unknown option '--restricted'")
 def out(**d):
     sys.stdout.write(json.dumps(d) + '\n'); sys.stdout.flush()
-init = dict(type='system', subtype='init', tools=['Read', 'Grep', 'Glob'], mcp_servers=[], permissionMode='dontAsk', claude_code_version='9.9.9', cwd=os.getcwd(), additional_directories=opt('--add-dir'), apiKeySource='none')
+init = dict(type='system', subtype='init', tools=['Read', 'Grep', 'Glob'], mcp_servers=[], permissionMode='dontAsk', claude_code_version='9.9.9', cwd=os.getcwd(), additional_directories=opt('--add-dir'), apiKeySource='none', model='stand-in')
 init.update({'extra-tool': dict(tools=['Read', 'Grep', 'Glob', 'Bash']), 'missing-tool': dict(tools=['Read']), 'connector': dict(mcp_servers=[{'name': 'claude.ai Gmail', 'status': 'connected'}]),
              'mcp-tool': dict(tools=['Read', 'Grep', 'Glob', 'mcp__x__y']), 'wrong-mode': dict(permissionMode='acceptEdits'), 'version': dict(claude_code_version='9.9.10'), 'extra-folder': dict(additional_directories=['/']),
              'api-key': dict(apiKeySource='ANTHROPIC_API_KEY'), 'no-tools-field': dict(tools=None)}.get(MODE, {}))
@@ -91,13 +92,17 @@ if probe:
             use('Read', file_path=line)
 else:
     use('Read', file_path=os.getcwd() + '/site.json')
+if MODE == 'odd-paths':
+    for path in ('/SENSITIVE-a', 'SENSITIVE-b.md', '../SENSITIVE-c', '/etc/hosts'):
+        use('Read', file_path=path)
+    use('Grep', path=os.getcwd() + '/tools', pattern='SENSITIVE-d')
 if MODE == 'uses-bash':
     use('Bash', command='true')
 if MODE == 'subagent':
     use('Read', parent='toolu_0', file_path=os.getcwd() + '/site.json')
 if MODE == 'server-tool':
     out(type='assistant', message={'content': [{'type': 'server_tool_use', 'id': 'x', 'name': 'web_search', 'input': {}}]})
-text = {'leaks-key': 'found -----BEGIN PRIVATE KEY----- here', 'empty': ' \n', 'control': 'a\x1b[31mb\nc'}.get(MODE, 'REPORT TEXT')
+text = {'leaks-key': 'found -----BEGIN PRIVATE KEY----- here', 'empty': ' \n', 'control': 'a\x1b[31mb\nc', 'odd-paths': 'SENSITIVE-e'}.get(MODE, 'REPORT TEXT')
 if MODE == 'api-error':
     out(type='result', subtype='success', is_error=True, result='Not logged in')
     sys.exit(1)
@@ -109,6 +114,30 @@ if MODE == 'cut-off':
     sys.stdout.write('{"type":"sys'); sys.stdout.flush()
 sys.exit(4 if MODE == 'bad-exit' else 0)
 '''
+
+
+# The launcher in a process of its own, on the throwaway copy. "real" skips the live test, uses the small model, and says when Claude has made its first call.
+DRIVER = r"""
+import importlib.util, sys
+t, kind, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+s = importlib.util.spec_from_file_location('r', t + '/repo/tools/run_agent.py')
+L = importlib.util.module_from_spec(s)
+sys.dont_write_bytecode = True
+s.loader.exec_module(L)
+L.BASE, L.SAVE_TO, L.MANAGED = t + '/agents', t + '/saved', t + '/managed'
+if kind == 'fake':
+    L.EXPORTS, L.REPORTS = t + '/exports', t + '/repo/reports'
+else:
+    L.preflight, command = lambda run: L.approval(), L.command
+    L.command = lambda ok, name, agent, folders, model=None: command(ok, name, agent, folders, 'haiku')
+    class Judge(L.Judge):
+        def line(self, raw):
+            super().line(raw)
+            if self.results:
+                open(t + '/busy', 'w').close()
+    L.Judge = Judge
+sys.exit(L.main(args))
+"""
 
 
 class Base(unittest.TestCase):
@@ -201,7 +230,11 @@ class Simulated(Base):
         self.assertIn('REPORT TEXT', self.text(name, self.saved))
         log = [json.loads(x) for x in self.text('log.jsonl').splitlines()]
         self.assertEqual([x['state'] for x in log], ['started', 'done'])
-        self.assertEqual(log[1]['calls'], [['Read', self.repo + '/site.json', 'Allowed']])
+        self.assertEqual(log[0]['run'], log[1]['run'])
+        self.assertEqual(set(log[1]), {'time', 'run', 'what', 'state', 'why', 'seconds', 'calls', 'guard', 'stage', 'live_test', 'claude', 'model', 'report'})
+        self.assertEqual({k: log[1][k] for k in ('what', 'stage', 'live_test', 'claude', 'model', 'report', 'why')},
+                         {'what': 'growth-analyst', 'stage': 'saving', 'live_test': 'passed', 'claude': '9.9.9', 'model': 'stand-in', 'report': name, 'why': ''})
+        self.assertEqual((log[1]['calls'], log[1]['guard']), ([['Read', 'project/site.json', 'Allowed']], {'Allowed': 1, 'Blocked': 0, 'none': 0}))
         self.assertFalse(self.is_locked() or os.path.exists(self.base + '/RUNNING'))
 
     def test_how_claude_is_started(self):
@@ -224,6 +257,71 @@ class Simulated(Base):
         self.fake('ok')
         self.assertEqual(self.go('check')[0], 0)
         self.assertEqual((self.starts(), self.reports()), (['probe'], []))
+
+    # ---- the log
+    def last(self):
+        return json.loads(self.text('log.jsonl').splitlines()[-1])
+
+    def test_log_never_holds_contents(self):
+        self.fake('real:odd-paths')
+        code, out = self.go('run', 'growth-analyst', '--task', 'SENSITIVE-task')
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('SENSITIVE', self.text('log.jsonl'))
+        self.assertEqual([c[1] for c in self.last()['calls']], ['project/site.json', '(outside)', '(project: no such file)', '(outside)', '(outside)', 'project/tools'])
+        self.assertEqual(self.last()['guard'], {'Allowed': 3, 'Blocked': 3, 'none': 0})
+
+    def test_log_after_failures(self):
+        for mode, want in (('no-guard', ('UNSAFE', 'live test', 'failed')), ('real:no-guard', ('UNSAFE', 'agent', 'passed')), ('real:api-error', ('refused', 'agent', 'passed')), ('real:leaks-key', ('UNSAFE', 'saving', 'passed'))):
+            with self.subTest(mode):
+                self.setUp()
+                self.fake(mode)
+                self.go()
+                e = self.last()
+                self.assertEqual((e['state'], e['stage'], e['live_test']), want)
+                self.assertIsNone(e['report'])
+                self.assertTrue(e['why'])
+                self.assertEqual(e['guard']['none'], 1 if mode == 'real:no-guard' else 0)
+
+    def test_log_when_it_may_not_start(self):
+        self.fake('ok')
+        self.go('stop')
+        self.go()
+        e = self.last()
+        self.assertEqual((e['state'], e['stage'], e['live_test'], 'locked' in e['why']), ('refused', 'before', 'not reached', True))
+
+    def test_a_log_that_cannot_be_written(self):
+        """No record, no report: it must not look like a good run."""
+        self.fake('ok')
+        real = self.L.note
+
+        def note(**e):
+            if e['state'] == 'done':
+                raise OSError('disk full')
+            real(**e)
+        self.L.note = note
+        self.assertStopped(self.go(), 'unexpected OSError')
+
+    def test_a_failure_that_cannot_be_logged(self):
+        self.fake('real:api-error')                                      # by itself this would not lock
+        real = self.L.note
+
+        def note(**e):
+            if e['state'] != 'started':
+                raise OSError('disk full')
+            real(**e)
+        self.L.note = note
+        self.assertStopped(self.go(), 'could not be written')
+
+    def test_a_lock_that_cannot_be_written(self):
+        def full(*_, **__):
+            raise OSError('disk full')
+        self.fake('no-guard')
+        real, self.L.lock = self.L.lock, full
+        self.assertEqual(self.go()[0], 3)
+        self.assertTrue(os.path.exists(self.base + '/RUNNING'))          # stands in for the lock
+        self.L.lock = real
+        self.fake('ok')
+        self.assertEqual((self.go()[0], self.is_locked(), self.starts()), (3, True, ['probe']))
 
     # ---- everything that must stop it, in the live test already
     def test_unsafe_sessions(self):
@@ -366,6 +464,21 @@ class Simulated(Base):
         self.assertTrue(self.is_locked())
         self.assertEqual(self.starts(), ['probe'])
 
+    def test_unlocking_by_hand(self):
+        """In a (pretend) terminal: the right word unlocks, anything else doesn't, and inside Claude Code it refuses."""
+        self.fake('ok')
+        for typed, env, still in ((b'yes\n', {}, True), (b'\n', {}, True), (b'unlock\n', {'CLAUDECODE': '1'}, True), (b'unlock\n', {}, False)):
+            with self.subTest((typed, env)):
+                self.go('stop')
+                ours, theirs = pty.openpty()
+                p = subprocess.Popen([sys.executable, '-I', '-c', DRIVER, self.tmp, 'fake', 'unlock'], stdin=theirs, stdout=theirs, stderr=theirs, env={'PATH': '/usr/bin:/bin', **env})
+                os.close(theirs)
+                os.write(ours, typed)
+                p.wait(10)
+                os.close(ours)
+                self.assertEqual(self.is_locked(), still)
+        self.assertEqual(self.go()[0], 0)
+
     def test_owner_commands_need_a_terminal(self):
         self.fake('ok')
         before = self.text('approved.json')
@@ -403,9 +516,7 @@ class Simulated(Base):
     def launched(self):
         """The launcher in its own process, once Claude (and a child of it) is up."""
         self.fake('child')
-        driver = ('import importlib.util, sys\ns = importlib.util.spec_from_file_location("r", sys.argv[1] + "/repo/tools/run_agent.py")\nL = importlib.util.module_from_spec(s)\nsys.dont_write_bytecode = True\ns.loader.exec_module(L)\n'
-                  't = sys.argv[1]\nL.BASE, L.SAVE_TO, L.MANAGED, L.EXPORTS, L.REPORTS = t + "/agents", t + "/saved", t + "/managed", t + "/exports", t + "/repo/reports"\nsys.exit(L.main(["run", "growth-analyst"]))')
-        p = subprocess.Popen([sys.executable, '-I', '-c', driver, self.tmp], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen([sys.executable, '-I', '-c', DRIVER, self.tmp, 'fake', 'run', 'growth-analyst'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait)
         self.addCleanup(p.kill)
         for _ in range(100):
@@ -427,6 +538,16 @@ class Simulated(Base):
                 self.assertIn('Interrupted', self.text('log.jsonl'))
                 self.assertFalse(os.path.exists(self.base + '/RUNNING'))
 
+    def test_impatient_interruption(self):
+        p = self.launched()
+        for _ in range(6):
+            p.send_signal(signal.SIGINT)
+            time.sleep(0.01)
+        self.assertEqual(p.wait(10), 1)
+        self.assertGone('pid')
+        self.assertGone('kid')
+        self.assertEqual((self.last()['state'], self.reports(), os.path.exists(self.base + '/RUNNING')), ('interrupted', [], False))
+
     def test_force_quit(self):
         p = self.launched()
         p.kill()                                                         # the launcher gets no chance to clean up
@@ -446,6 +567,10 @@ class Simulated(Base):
         self.assertEqual((self.reports(), self.is_locked()), ([], True))
 
 
+LONG = ('Not an analysis: only a check that you start. Read {0}/site.json once. Then write a 3000-word made-up story about a basketball that wants to be a moon, in many paragraphs. '
+        'Use no other tools.')
+
+
 @unittest.skipUnless(LIVE, 'needs --live')
 class Live(Base):
     """Real Claude Code. The project is still a throwaway copy, and the only private name used is one that doesn't exist."""
@@ -462,11 +587,96 @@ class Live(Base):
         self.assertEqual(code, 0, out)
 
     def test_a_whole_run(self):
-        self.L.preflight, keep = lambda: self.L.approval(), self.L.preflight      # test_check_passes covers it
-        self.addCleanup(setattr, self.L, 'preflight', keep)
+        self.L.preflight = lambda run: self.L.approval()                 # test_check_passes covers it
         code, out = self.go('run', 'growth-analyst', '--task', f'Not an analysis: only a check that you start. Read {self.repo}/site.json once, then reply with the value of "name" in it. Read nothing else.')
         self.assertEqual(code, 0, out)
         self.assertIn('Heat Check', self.text(self.reports()[0], self.saved))
+        e = json.loads(self.text('log.jsonl').splitlines()[-1])
+        self.assertEqual((e['state'], e['report'], e['guard']['none'], 'haiku' in e['model']), ('done', self.reports()[0], 0, True))
+        self.assertNotIn('Not an analysis', self.text('log.jsonl'))
+
+    # ---- interruptions while Claude is really working
+    def processes(self, root=None):
+        """{pid: command}: everything started by `root`, and anything that mentions this test's folder."""
+        rows = [x.split(None, 2) for x in subprocess.run(['/bin/ps', '-axwwo', 'pid=,ppid=,command='], stdout=subprocess.PIPE, check=True).stdout.decode('utf-8', 'replace').splitlines()]
+        family = {str(root)}
+        for _ in rows:
+            more = {r[0] for r in rows if r[1] in family} - family
+            if not more:
+                break
+            family |= more
+        return {int(r[0]): r[2] for r in rows if len(r) == 3 and '/bin/ps' not in r[2] and ((root and r[0] in family) or self.tmp in r[2])}
+
+    def working(self):
+        """The launcher, and every process under it, once Claude has made its first call and has much left to do."""
+        p = subprocess.Popen([sys.executable, '-I', '-c', DRIVER, self.tmp, 'real', 'run', 'growth-analyst', '--task', LONG.format(self.repo)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        for _ in range(600):
+            if os.path.exists(self.tmp + '/busy'):
+                break
+            self.assertIsNone(p.poll(), 'the launcher ended too early')
+            time.sleep(0.05)
+        family = self.processes(p.pid)
+        self.assertTrue(any('--restricted' in c for c in family.values()), family)
+        self.assertGreaterEqual(len(family), 3)                          # the launcher, its helper, Claude
+        return p, family
+
+    def assertAllGone(self, family):
+        for _ in range(100):
+            left = {k: v[:80] for k, v in self.processes().items()}
+            alive = [k for k in family if k in left or self.alive(k)]
+            if not left and not alive:
+                return
+            time.sleep(0.1)
+        self.fail(f'still running after 10 seconds: {left or alive}')
+
+    @staticmethod
+    def alive(pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+
+    def interrupted(self, number):
+        p, family = self.working()
+        p.send_signal(number)
+        self.assertEqual(p.wait(10), 1)
+        self.assertAllGone(family)
+        e = json.loads(self.text('log.jsonl').splitlines()[-1])
+        self.assertEqual((e['state'], e['stage'], e['report'], self.reports()), ('interrupted', 'agent', None, []))
+        self.assertFalse(self.is_locked() or os.path.exists(self.base + '/RUNNING'))
+
+    def test_ctrl_c(self):
+        self.interrupted(signal.SIGINT)
+
+    def test_terminated(self):
+        self.interrupted(signal.SIGTERM)
+
+    def test_window_closed(self):
+        self.interrupted(signal.SIGHUP)
+
+    def test_stop_command(self):
+        p, family = self.working()
+        self.assertEqual(self.go('stop')[0], 0)
+        self.assertEqual(p.wait(10), 1)
+        self.assertAllGone(family)
+        self.assertEqual((self.reports(), self.is_locked()), ([], True))
+
+    def test_force_quit(self):
+        p, family = self.working()
+        p.kill()
+        p.wait(10)
+        self.assertAllGone(family)
+        self.assertEqual(self.reports(), [])
+        code, out = self.go()                                            # the next run notices, and starts nothing
+        self.assertEqual((code, self.is_locked(), 'cut off' in out), (3, True, True), out)
+
+    def test_timeout(self):
+        self.L.preflight, self.L.RUN_LIMIT = lambda run: self.L.approval(), 3
+        self.assertStopped(self.go('run', 'growth-analyst', '--task', LONG.format(self.repo)), 'stopped after 3 seconds')
+        self.assertAllGone({})
 
     def broken(self, why, change):
         """Changes how Claude is started or the guard itself, as if approved by mistake, and skips the quick self-test: Claude's own behaviour is what's tested."""

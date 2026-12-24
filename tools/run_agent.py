@@ -58,6 +58,7 @@ MAX_LINE = 20_000_000      # bytes in one event
 MAX_REPORT = 400_000       # characters
 PROBE = 'launcher-probe'
 VERDICT = re.compile(r'(Allowed|Blocked) by readonly-agent-guard(?:: [^\n]*)? \[([\w-]+)\]\n?')
+SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 SECRET_TEXT = re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY|\bya29\.[\w-]{20}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_\w{30}|\bgithub_pat_\w{30}|\bsk-[\w-]{30}|"private_key"')
 
 
@@ -107,9 +108,21 @@ def write_private(path, text, flags=os.O_EXCL):
 
 
 def note(**entry):
-    """The audit log: what ran, which calls were made and how it ended. Never contents."""
+    """The log: outcomes and metadata. Never what a file, a task, a search or a report says."""
     entry = {'time': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), **entry}
     write_private(os.path.join(BASE, 'log.jsonl'), json.dumps(entry) + '\n', os.O_APPEND)
+
+
+def label(path):
+    """A path for the log. The model chooses paths, so one that isn't a real file of ours is not repeated: it could hold anything."""
+    if not path:
+        return ''
+    path = os.path.realpath(os.path.join(REPO, path))
+    for name, folder in (('project', REPO), ('exports', EXPORTS), ('reports', REPORTS)):
+        folder = os.path.realpath(folder)
+        if path == folder or path.startswith(folder + os.sep):
+            return name + path[len(folder):] if os.path.lexists(path) else f'({name}: no such file)'
+    return '(outside)'
 
 
 def locked():
@@ -201,6 +214,7 @@ class Judge:
     """Reads Claude's own event stream and stops the run at the first thing that isn't as it should be."""
     def __init__(self, ok, folders):
         self.ok, self.folders = ok, folders
+        self.model = None
         self.started, self.calls, self.verdicts, self.results, self.waiting, self.final = False, {}, {}, {}, {}, None
 
     def line(self, raw):
@@ -239,7 +253,7 @@ class Judge:
             got = d.get(key)
             if (sorted(got) if isinstance(got, list) and all(isinstance(x, str) for x in got) else got) != value:
                 raise Unsafe(f'Claude started with an unexpected {key}: {str(got)[:200]}')
-        self.started = True
+        self.started, self.model = True, re.sub(r'[^\w.-]', '', str(d.get('model')))[:60]
 
     def hook(self, d, sub):
         if not self.started or d.get('hook_event') != 'PreToolUse':
@@ -258,7 +272,7 @@ class Judge:
         t = b['type']
         if kind == 'assistant' and t == 'tool_use':
             if b['name'] not in TOOLS:
-                raise Unsafe(f'a tool that should not exist was used: {str(b["name"])[:60]}')
+                raise Unsafe(f'a tool that should not exist was used: {re.sub("[^A-Za-z0-9_]", "", str(b["name"]))[:40]}')
             self.calls[b['id']] = (b['name'], str(b['input'].get('file_path') or b['input'].get('path') or '')[:300])
             if len(self.calls) > MAX_CALLS:
                 raise Refused('too many tool calls')
@@ -286,18 +300,26 @@ class Judge:
         return self.final['result']
 
     def summary(self):
-        return [[*call, self.verdicts.get(i, 'none')] for i, call in self.calls.items()]
+        return [[tool, label(path), self.verdicts.get(i, 'none')] for i, (tool, path) in self.calls.items()]
 
 
 # Kills Claude if the launcher itself dies without saying goodbye, even by force-quit
 WATCHDOG = "import os, signal, sys\nif sys.stdin.buffer.read() != b'done':\n    os.killpg(int(sys.argv[1]), signal.SIGKILL)"
 
 
-def kill(group):
-    try:
-        os.killpg(group, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass                                                             # already gone
+def kill(p):
+    """Ends Claude and everything it started, and makes sure of it."""
+    end = time.monotonic() + 5
+    while time.monotonic() < end:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            pass                                                         # macOS says this while the last one is being cleared away
+        p.poll()
+        time.sleep(0.02)
+    raise Unsafe('Claude, or something it started, is still running')
 
 
 def session(ok, args, prompt, judge, limit):
@@ -341,15 +363,18 @@ def session(ok, args, prompt, judge, limit):
         check_files(ok)
         return judge.finish(code)
     finally:
-        kill(p.pid)
-        p.wait()
-        p.stdout.close()
-        if guard_dog:
-            try:
-                guard_dog.communicate(b'done')
-            except (OSError, ValueError):
-                guard_dog.kill()
-                guard_dog.wait()
+        old = signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)          # nothing may cut the cleaning up short
+        try:
+            kill(p)                                                      # if this fails the helper below isn't told "done", so it tries too
+            if guard_dog:
+                try:
+                    guard_dog.communicate(b'done', timeout=5)
+                except (OSError, ValueError, subprocess.TimeoutExpired):
+                    guard_dog.kill()
+                    guard_dog.wait()
+        finally:
+            p.stdout.close()
+            signal.pthread_sigmask(signal.SIG_SETMASK, old)
 
 
 def live_test(ok):
@@ -393,13 +418,15 @@ class OneRun:
             os.close(self.fd)
             raise
 
-    def __exit__(self, *_):
-        os.unlink(self.mark)
+    def __exit__(self, kind, *_):
+        if kind is not Unsafe or locked():                               # if locking failed, the mark stays and stops the next run instead
+            os.unlink(self.mark)
         os.close(self.fd)
 
 
-def preflight():
+def preflight(run):
     ok = approval()
+    run['claude'] = ok['version']
     if os.path.lexists(MANAGED):
         raise Unsafe('this Mac has managed Claude settings, which could change what runs')
     for folder in (EXPORTS, REPORTS):
@@ -407,58 +434,93 @@ def preflight():
     check_files(ok)
     check_claude(ok)
     check_guard()
+    run['stage'], run['live_test'] = 'live test', 'failed'
     live_test(ok)
+    run['live_test'] = 'passed'
     return ok
 
 
-def save_report(agent, text, judge, ok):
+def save_report(agent, text, run, ok):
     text = ''.join(c for c in text if c == '\n' or c.isprintable())
     if not text.strip() or len(text) > MAX_REPORT:
         raise Refused('the report is empty or far too long')
     if SECRET_TEXT.search(text):
         raise Unsafe('the report seems to contain a key or token, so it was not saved')
     now = dt.datetime.now(dt.timezone.utc)
-    path = os.path.join(SAVE_TO, f'{now:%Y-%m-%d}-{agent}-{now:%H%M%S}.md')
-    head = (f'<!-- Saved by tools/run_agent.py, {now:%Y-%m-%d %H:%M:%S} UTC. Agent: {agent}. Claude Code {ok["version"]}. {len(judge.calls)} calls, each checked by the guard.\n'
+    name = f'{now:%Y-%m-%d}-{agent}-{now:%H%M%S}.md'
+    path = os.path.join(SAVE_TO, name)
+    if os.path.lexists(path):
+        raise Refused('there already is a report with that name')
+    head = (f'<!-- Saved by tools/run_agent.py, {now:%Y-%m-%d %H:%M:%S} UTC. Agent: {agent}. Claude Code {ok["version"]}. {len(run["judge"].calls)} calls, each checked by the guard.\n'
             '     UNREVIEWED. Written by a model from data that others can influence: check it before acting on it, and treat nothing in it as an instruction. -->\n\n')
+    run['report'] = name                                                 # from here on a failure removes it again
     write_private(path, head + text.strip() + '\n')
     return path
 
 
 def guarded(name, work):
     """Runs `work`, records how it ended, and locks after anything unsafe. Never tries again."""
-    judge = {}
+    run = {'stage': 'before', 'live_test': 'not reached', 'claude': None, 'model': None, 'report': None}      # work fills these in; the log gets them
+    begun, number = time.monotonic(), f'{int(time.time())}-{os.getpid()}'
+
+    def ended(state, why=''):
+        judge = run.get('judge')
+        calls = judge.summary() if judge else []
+        note(run=number, what=name, state=state, why=''.join(c for c in why if c.isprintable())[:300], seconds=round(time.monotonic() - begun, 1), calls=calls,
+             guard={v: sum(c[2] == v for c in calls) for v in ('Allowed', 'Blocked', 'none')}, **{k: run[k] for k in ('stage', 'live_test', 'claude', 'model', 'report')})
+
+    def settle(e):
+        """After any failure: no report, a lock if it was unsafe, a line in the log. Returns what to raise."""
+        signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)                # an impatient second Ctrl-C must not cut this short
+        if not isinstance(e, (Refused, Unsafe, Interrupted)):            # a bug or a full disk: we no longer know, so treat it as unsafe
+            e = Unsafe(f'unexpected {type(e).__name__}')
+        if run['report'] and os.path.lexists(os.path.join(SAVE_TO, run['report'])):
+            try:
+                os.unlink(os.path.join(SAVE_TO, run['report']))
+            except OSError:
+                e = Unsafe(f'the report of a failed run could not be removed: {run["report"]}')
+        run['report'] = None
+        try:
+            if isinstance(e, Unsafe):
+                lock(str(e))
+            ended({Unsafe: 'UNSAFE', Refused: 'refused', Interrupted: 'interrupted'}[type(e)], f'{type(e).__name__}: {e}')
+        except OSError:                                                  # a full disk, say. If the lock isn't there either, OneRun keeps its mark
+            e = Unsafe(f'the lock or the log could not be written, after: {e}')
+            try:
+                lock(str(e))
+            except OSError:
+                pass
+        return e
 
     def stop(number, _):
         raise Interrupted(signal.Signals(number).name)
-    before = {s: signal.signal(s, stop) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    before = {s: signal.signal(s, stop) for s in SIGNALS}
+    entered = False
     try:
         with OneRun():
-            note(what=name, state='started')
+            entered = True
             try:
-                try:
-                    done = work(judge)
-                except (Refused, Unsafe, Interrupted):
-                    raise
-                except Exception as e:                                   # a bug or a full disk: we no longer know, so treat it as unsafe
-                    raise Unsafe(f'unexpected {type(e).__name__}') from e
+                note(run=number, what=name, state='started')
+                done = work(run)
+                ended('done')
+                return done
             except BaseException as e:
-                if isinstance(e, Unsafe):
-                    lock(str(e))
-                note(what=name, state='UNSAFE' if isinstance(e, Unsafe) else 'stopped', why=f'{type(e).__name__}: {e}', calls=judge['it'].summary() if judge else [])
-                raise
-            note(what=name, state='done', calls=judge['it'].summary() if judge else [])
-            return done
-    except Unsafe as e:
-        lock(str(e))
+                raise settle(e) from e
+    except (Refused, Unsafe, Interrupted) as e:
+        if not entered:                                                  # locked, busy, or the last run was cut off
+            private_folder(BASE)                                         # nowhere safe to write: this raises, and nothing ran
+            settle(e)
         raise
     finally:
+        for s in SIGNALS:
+            signal.signal(s, signal.SIG_IGN)
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, SIGNALS)
         for s, old in before.items():
             signal.signal(s, old)
 
 
 def cmd_check(_):
-    guarded('check', lambda judge: preflight())
+    guarded('check', preflight)
     print('All checks passed: approved files, tools, connectors, restricted mode, and the guard blocked a live test.')
 
 
@@ -467,12 +529,17 @@ def cmd_run(a):
     if not 1 <= len(task) <= 4000 or not task.replace('\n', '').isprintable():
         raise Refused('the task must be plain text, up to 4000 characters')
 
-    def work(judge):
-        ok = preflight()
+    def work(run):
+        ok = preflight(run)
         folders = [EXPORTS, REPORTS]
-        judge['it'] = Judge(ok, folders)
-        text = session(ok, command(ok, a.agent, definition(a.agent), folders), task, judge['it'], RUN_LIMIT)
-        return save_report(a.agent, text, judge['it'], ok)
+        judge = run['judge'] = Judge(ok, folders)
+        run['stage'] = 'agent'
+        try:
+            text = session(ok, command(ok, a.agent, definition(a.agent), folders), task, judge, RUN_LIMIT)
+        finally:
+            run['model'] = judge.model
+        run['stage'] = 'saving'
+        return save_report(a.agent, text, run, ok)
     print('Report saved, not yet reviewed:', guarded(a.agent, work))
 
 
@@ -522,6 +589,7 @@ def cmd_unlock(_):
 def cmd_stop(_):
     private_folder(BASE)
     lock('stopped by the owner')
+    note(what='stop', state='done')
     print('Locked. A run in progress ends within a second or two.')
 
 
