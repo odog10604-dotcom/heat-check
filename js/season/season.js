@@ -4,7 +4,7 @@
 //   Turn it off        set ENABLED to false and deploy. It has no end date: it stays up until the owner says so.
 //                      Also put the usual title, share image and icons back in site.json (see CLAUDE.md) and run build.py
 //   Remove it for good delete js/season/ and css/christmas.css, then follow the compile errors: every use says XMAS
-// It is looks and words only. Nothing here may touch the rules, the Daily schedule, storage or analytics.
+// It is looks, words and sound only. Nothing here may touch the rules, the Daily schedule, storage or analytics.
 // On localhost, ?season=off or ?season=on forces it, to compare the two.
 const ENABLED = true;
 
