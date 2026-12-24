@@ -292,6 +292,7 @@ Presentation only (distance replay hash and Quick Play 400-game hash unchanged).
 - **Looks and words only.** Rules, Daily schedule, map ids, storage and analytics are untouched; outcome digests are identical. The Midnight Rooftop (`rooftop`, same id) becomes the Christmas Rooftop; nothing was added to `MAPS`, because the Daily picks by position there.
 - **Santa hats** are per character in `HATS` (`festive.js`), drawn inside the head's space in `drawCharacter`, so every view, portrait and share card has them. The Knight's replaces his plume. The tail falls away from the hoop, clear of the ball.
 - **The meter's zone, marker and colours are unchanged**; only its frame has gold trim and holly at the ends. Snow is always drawn under the HUD, banners and meter.
+- **Page title and link preview** are set in `site.json`, not by the switch. When the season ends, put back `"title": "Heat Check! — 25 shots. No aiming. No excuses."` and `shareImage` `site/share.png` with alt `Heat Check! A flaming basketball next to the game's logo.`, then run `build.py`. The Dark Horse is only a silhouette in the Christmas image, because he is a secret unlock.
 - **To remove:** delete both paths, then every use found by searching for `XMAS`.
 
 ## Results and sharing

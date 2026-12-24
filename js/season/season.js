@@ -1,7 +1,8 @@
 // CHRISTMAS EDITION: the one switch, and the words.
 //
 // Everything seasonal in the game asks `XMAS`. With it off, every scene, character and screen is drawn exactly as before.
-//   Turn it off        set ENABLED to false and deploy. It has no end date: it stays up until the owner says so
+//   Turn it off        set ENABLED to false and deploy. It has no end date: it stays up until the owner says so.
+//                      Also put the usual title and share image back in site.json (see CLAUDE.md) and run build.py
 //   Remove it for good delete js/season/ and css/christmas.css, then follow the compile errors: every use says XMAS
 // It is looks and words only. Nothing here may touch the rules, the Daily schedule, storage or analytics.
 // On localhost, ?season=off or ?season=on forces it, to compare the two.
