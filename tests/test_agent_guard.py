@@ -121,6 +121,70 @@ class Guard(unittest.TestCase):
                            call('Grep', pattern='x', glob=['.env']), call('Glob', pattern='{a'), call('Glob', pattern='a}'), call('Glob', pattern='{a,b}' * 12)])
 
 
+class Search(unittest.TestCase):
+    """Grep shows what is inside files. These run a copy of the hook in a throwaway project that has (fake) protected files."""
+    def setUp(self):
+        self.root = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        os.makedirs(self.root + '/.claude/hooks')
+        self.hook = shutil.copy(HOOK, self.root + '/.claude/hooks')
+        for name in ('js/main.js', 'mixed/notes.md', 'mixed/api-key-notes.txt', 'deep/a/b/c/.env.local', 'deep/ok/x.md', 'caps/Credentials.TXT', 'folder/my-secrets/readme.md', '.git/config', 'plain/a.md'):
+            os.makedirs(os.path.dirname(f'{self.root}/{name}'), exist_ok=True)
+            with open(f'{self.root}/{name}', 'w') as f:
+                f.write('canary')
+
+    def grep(self, path=None, *flags, **more):
+        args = {'pattern': 'canary', **more, **({'path': path} if path is not None else {})}
+        raw = json.dumps({'tool_name': 'Grep', 'tool_input': args, 'cwd': self.root, 'tool_use_id': 'toolu_1'}).encode()
+        r = subprocess.run([sys.executable, '-I', self.hook, *flags], input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        return r.returncode, r.stderr.decode()
+
+    def test_folders_with_a_protected_file_are_blocked(self):
+        for path in (None, '.', self.root, 'mixed', 'mixed/', 'mixed/../mixed', 'deep', 'deep/a', 'caps', 'folder', 'folder/my-secrets', 'mixed/api-key-notes.txt', 'MIXED'):
+            with self.subTest(path):
+                self.assertEqual(self.grep(path)[0], BLOCK)
+
+    def test_a_filter_does_not_help(self):
+        for more in ({'glob': '*.txt'}, {'glob': '*.md'}, {'type': 'txt'}, {'output_mode': 'content'}, {'output_mode': 'files_with_matches'}, {'output_mode': 'count'}, {'multiline': True}):
+            with self.subTest(more):
+                self.assertEqual(self.grep('mixed', **more)[0], BLOCK)
+
+    def test_clean_folders_still_work(self):
+        for path in ('js', 'plain', 'deep/ok', 'mixed/notes.md', 'js/main.js', self.root + '/js'):
+            with self.subTest(path):
+                self.assertEqual(self.grep(path), (ALLOW, ''))
+
+    def test_a_path_that_does_not_exist(self):
+        self.assertEqual(self.grep('nowhere')[0], BLOCK)
+
+    def test_a_link_to_a_protected_folder(self):
+        os.symlink(self.root + '/mixed', self.root + '/js/link')
+        self.assertEqual(self.grep('js/link')[0], BLOCK)
+
+    def test_a_folder_that_cannot_be_listed(self):
+        os.mkdir(self.root + '/plain/shut', 0)          # made without any permissions
+        self.addCleanup(os.rmdir, self.root + '/plain/shut')
+        self.assertEqual(self.grep('plain')[0], BLOCK)
+
+    def test_a_huge_folder(self):
+        with open(self.hook) as f:
+            text = f.read()
+        with open(self.hook, 'w') as f:
+            f.write(text.replace('MAX_ENTRIES = 20000', 'MAX_ENTRIES = 3'))
+        for n in range(5):
+            open(f'{self.root}/plain/{n}.md', 'w').close()
+        self.assertEqual(self.grep('plain')[0], BLOCK)
+
+    def test_announced_verdicts_carry_the_call_id(self):
+        self.assertEqual(self.grep('js', '--announce'), (ALLOW, 'Allowed by readonly-agent-guard [toolu_1]\n'))
+        code, err = self.grep('mixed', '--announce')
+        self.assertEqual(code, BLOCK)
+        self.assertRegex(err, r'^Blocked by readonly-agent-guard: .+ \[toolu_1\]\n$')
+
+    def test_this_project_can_still_be_searched(self):
+        self.assertEqual(ask(call('Grep', pattern='x'))[0], ALLOW)
+
+
 class Wiring(unittest.TestCase):
     """Every read-only agent must still have three tools, no others, and a hook that blocks when it fails."""
     def test_agent_files(self):

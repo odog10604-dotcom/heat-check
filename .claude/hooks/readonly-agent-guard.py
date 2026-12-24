@@ -5,11 +5,15 @@ Second layer behind each agent's `tools: Read, Grep, Glob` line. Default deny:
   - Read / Grep / Glob may only touch this project and two private folders (~/heatcheck-private/exports and /reports);
   - credential-like files and Git internals are blocked, in any mix of capitals (macOS ignores them), except the few
     plain-text Git files that identify a commit;
-  - a file pattern may not be able to match any of those either: see check_pattern.
+  - a file pattern may not be able to match any of those either: see check_pattern;
+  - Grep shows what is inside files, so it may not search a folder that has a credential-like file anywhere in it: see check_folder.
+It judges names, not contents: a secret in an ordinary-looking file is not recognised.
 
 Wired up in each agent's frontmatter with `onFailure: block`, so a crash, timeout or missing file also blocks.
 Exit 0 = no objection (normal permission rules still apply). Exit 2 = blocked, reason on stderr.
 Run by `python3 -I`; it only reads its input and never writes anything.
+With --announce (tools/run_agent.py uses it) each verdict goes to stderr with the id of the call it is about, so the launcher
+can match every result to its own check.
 Tests: /usr/bin/python3 -I tests/test_agent_guard.py
 """
 import fnmatch
@@ -33,8 +37,13 @@ KEYS = ['id_rsa', 'x.pem', 'x.key', 'x.p8', 'x.p12', 'x.pfx', 'x.keystore', 'cre
 GIT_OK = re.compile(r'^\.git/(HEAD|ORIG_HEAD|packed-refs|logs/HEAD|refs/(heads|remotes|tags)/[\w./-]+)$')
 
 
+ANNOUNCE = '--announce' in sys.argv[1:]
+MAX_ENTRIES = 20000      # files and folders one Grep may cover
+call_id = ''
+
+
 def block(why):
-    print(f'Blocked by readonly-agent-guard: {why}', file=sys.stderr)
+    print(f'Blocked by readonly-agent-guard: {why}' + (f' [{call_id}]' if ANNOUNCE else ''), file=sys.stderr)
     sys.exit(2)
 
 
@@ -92,10 +101,33 @@ def check_path(tool, raw, cwd):
         block('path looks like a credential or secret')
     if '.git' in rel.casefold().split('/') and not (tool == 'Read' and GIT_OK.match(rel)):
         block('Git internals are off limits (only HEAD, refs and logs/HEAD can be read)')
+    return path, root
+
+
+def unreadable(err):
+    raise err
+
+
+def check_folder(path, root):
+    """Grep reads every file below a folder, so each name there has to pass too. Grep itself skips .git and doesn't follow links."""
+    seen = 0
+    for folder, dirs, files in os.walk(path, onerror=unreadable):
+        if '.git' in dirs:
+            dirs.remove('.git')
+        for name in dirs + files:
+            seen += 1
+            rel = os.path.relpath(os.path.join(folder, name), root)
+            if SECRET.search(rel) or (name.casefold() == '.git' and name != '.git'):
+                block('that folder contains a protected file; search a narrower folder or a single file')
+        if seen > MAX_ENTRIES:
+            block('that folder is too big to check; search a narrower one')
 
 
 def main():
+    global call_id
     data = json.load(sys.stdin)
+    if re.fullmatch(r'[\w-]{1,100}', str(data.get('tool_use_id') or '')):
+        call_id = data['tool_use_id']
     tool, args = data['tool_name'], data.get('tool_input') or {}
     if tool in REPORT_TOOLS:
         return
@@ -105,17 +137,21 @@ def main():
     raw = args.get(PATH_KEYS[tool])
     if tool == 'Read' and not raw:
         block('Read without a file path')
-    check_path(tool, raw or cwd, cwd)
+    path, root = check_path(tool, raw or cwd, cwd)
     # a pattern can carry its own path, so it is checked as well as the folder
     pattern = args.get('pattern' if tool == 'Glob' else 'glob') or ''
     if not (raw or cwd).isprintable() or not pattern.isprintable():
         block('unprintable characters in a path or pattern')
     if tool != 'Read' and pattern:
         check_pattern(tool, pattern)
+    if tool == 'Grep' and not os.path.isfile(path):
+        check_folder(path, root)
 
 
 try:
     main()
+    if ANNOUNCE:
+        print(f'Allowed by readonly-agent-guard [{call_id}]', file=sys.stderr)
 except SystemExit:
     raise
 except Exception as err:   # anything unexpected: fail closed

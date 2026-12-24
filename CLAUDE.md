@@ -55,6 +55,8 @@ Vanilla JS (ES modules) + Canvas 2D + WebAudio. All art is drawn in code and all
 | `tests/two_tabs.py` | The same questions in two real Chrome tabs (Google blocked). Not in `dist/` |
 | `tools/make_site_images.py` | Redraws the placeholder icons and share image. The only thing that needs Pillow |
 | `tools/ga4_export.py`, `tests/test_ga4_export.py` | Saves fixed, read-only GA4 reports to `~/heatcheck-private/exports/` for the Growth Analyst; the owner starts it. Its key is in the macOS Keychain. **Never put exports, reports, the property ID or a key in this public repo.** See `docs/ANALYTICS.md`, "Reading GA4 data". Not in `dist/` |
+| `tools/run_agent.py`, `tests/test_run_agent.py`, `docs/AGENTS.md` | The only way to run an agent without a person watching: checks everything first, watches every call, saves the report itself, and refuses when unsure. Not in `dist/` |
+| `.claude/agents/`, `.claude/hooks/readonly-agent-guard.py`, `tests/test_agent_guard.py` | The three read-only agents, the guard that checks each of their calls, and its tests. Not in `dist/` |
 | `serve.py` | Local dev server: static files with `Cache-Control: no-store` |
 | `.claude/launch.json` | Preview-server config for Claude Code (runs `serve.py` on port 5173) |
 
@@ -172,6 +174,15 @@ How each spot is told apart (values live in `spots` in `js/config.js`; shared de
 - **First-daily warm-up:** a player who has never finished a game and taps TIP OFF on an unplayed daily is offered WARM UP / GO OFFICIAL (`offerWarmup` / `askWarmup` in `main.js`). The warm-up is a Daily Distance run with its own random seed (so it never previews today's stages) on today's map, `mode: 'quick'` flagged `warmup` (practice, HUD "WARM-UP · doesn't count"). It never calls `daily.begin`, never uses the daily seed, doesn't count toward `save.best` and can't be shared; its results offer GO OFFICIAL / WARM UP AGAIN. Analytics: `game_started.via = 'warmup'`.
 - **Daily history and streak:** `services.daily.history(date, 7)` returns the last 7 days of official results and the streak (consecutive UTC days with an official result; today unplayed doesn't break it). Shown as day chips on the daily setup and daily results (`dailyStrip`), and as "🔥 n-day streak" on the Daily button from 2 days. Built only from `save.daily`, so it can't count further back than the 60 days kept.
 - Quick Play: pick character and map, replay freely.
+
+## Running agents (read `docs/AGENTS.md` first)
+
+- **Never schedule or script plain `claude -p`,** and never use `--bare`, `--safe-mode`, `disableAllHooks`, `acceptEdits` or `bypassPermissions` for an unattended run. Plain `-p` starts with a shell, every connector and no guard on the main session; in an untrusted folder an agent's own guard is skipped without a word.
+- **Unattended means `tools/run_agent.py`, only.** It fails closed: no retry, no looser fallback, and after a security stop it stays locked until the owner unlocks it. Don't work round a refusal.
+- **`approve` and `unlock` are the owner's,** in their own Terminal. Never write in `~/heatcheck-agents/` for them.
+- Nothing is scheduled. Scheduling, and any agent that can write, needs the owner's decision first.
+- Agents read and report. Committing, pushing, deploying, publishing and spending need the owner's explicit OK each time. GA4 exports stay manual.
+- After changing the guard, the launcher or an agent file, run both test files and `tests/test_run_agent.py --live`; the owner then approves the new fingerprints.
 
 ## Known placeholders
 
