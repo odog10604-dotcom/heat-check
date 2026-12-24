@@ -1,0 +1,65 @@
+/* CHRISTMAS EDITION. Loaded only while js/season/season.js says so (js/season/page.js); every rule sits under html.xmas.
+   Colour, trim and small ornaments only: no sizes or positions of anything you tap or read during play are changed. */
+html.xmas { --pine: #1f6b46; --pine-lo: #0f3d2b; --berry: #d8283c; --snow: #f7fbff; --brass: #e9c97a;
+  --garland: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='26' viewBox='0 0 72 26'%3E%3Cpath d='M0 7Q36 27 72 7' fill='none' stroke='%2312442f' stroke-width='9'/%3E%3Cpath d='M2 3l5 9M9 6l5 10M16 9l5 10M24 11l5 11M32 12l5 11M40 12l4 11M48 10l3 11M56 8l3 10M64 5l3 10M7 13l5-9M15 17l5-10M23 20l5-11M31 21l5-11M39 21l6-10M47 20l6-11M55 17l6-11M63 13l6-10' stroke='%233f9a63' stroke-width='2.4' stroke-linecap='round'/%3E%3Cg stroke='%232b1e3a' stroke-width='1.4'%3E%3Ccircle cx='13' cy='15' r='3.6' fill='%23ffd23f'/%3E%3Ccircle cx='36' cy='20' r='3.6' fill='%23ff5a5a'/%3E%3Ccircle cx='59' cy='15' r='3.6' fill='%23fff3d6'/%3E%3C/g%3E%3C/svg%3E");
+  --drift: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='88' height='16' viewBox='0 0 88 16' preserveAspectRatio='none'%3E%3Cpath d='M0 0H88V6Q82 13 74 7Q66 2 58 9Q50 16 41 8Q33 2 25 8Q16 14 9 7Q4 3 0 6Z' fill='%23f7fbff'/%3E%3Cpath d='M0 6Q4 3 9 7Q16 14 25 8Q33 2 41 8Q50 16 58 9Q66 2 74 7Q82 13 88 6' fill='none' stroke='%23c9d9ee' stroke-width='1.6'/%3E%3C/svg%3E"); }
+
+/* ---------- identity */
+.xmas .logo .l1 { color: var(--snow); position: relative; }
+.xmas .logo .l2 { color: #ff4a3d; }
+.xmas .logo .edition { font-style: normal; font-size: clamp(14px, 4vw, 21px); line-height: 1; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; background: var(--pine); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--brass);
+  padding: 8px 18px 7px; margin-top: 9px; border-radius: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%, 9px 50%); }
+.xmas #home { background: linear-gradient(180deg, rgba(7,13,42,.45) 0%, rgba(7,13,42,0) 38%, rgba(7,13,42,0) 55%, rgba(7,13,42,.7) 100%); }
+.xmas #setup, .xmas #results { background: rgba(7,18,44,.5); }
+.xmas .modal { background: rgba(7,18,44,.74); }
+
+/* ---------- buttons: snow settles along the top edge */
+.xmas .btn { position: relative; }
+.xmas .btn-cool { background: linear-gradient(180deg, #2f9a68, #14573a); }
+.xmas .btn-hot { background: linear-gradient(180deg, #f0503f, #b8182f); }
+.xmas .btn-hot::before, .xmas .btn-cool::before, .xmas .btn-daily::before { content: ''; position: absolute; left: 10px; right: 10px; top: -4px; height: 14px; background: var(--drift) 0 0 / 80px 14px repeat-x; border-radius: 9px 9px 0 0; pointer-events: none; }
+.xmas .btn.small::before { height: 9px; background-size: 52px 9px; }
+.xmas .btn-daily { background: radial-gradient(120% 140% at 50% 0%, #8a1a2b 0%, #4a0e1b 55%, #220811 100%); padding-top: 18px; }
+.xmas .btn-daily .kicker { color: #f0d488; }
+.xmas .chip { border-color: var(--ink); color: var(--pine-lo); }
+
+/* ---------- panels: a garland along the top, a thin ribbon inside the frame */
+.xmas .panel { position: relative; padding-top: 30px; background: linear-gradient(180deg, #fffaf0, #fdf1dc); box-shadow: 0 9px 0 rgba(12,30,40,.9), inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(216,40,60,.28); }
+.xmas .panel::before { content: ''; position: absolute; left: 12px; right: 12px; top: -8px; height: 26px; background: var(--garland) 50% 0 / 72px 26px repeat-x; pointer-events: none; }
+.xmas .res-panel.beat { background: linear-gradient(180deg, #fff6e0, #ffe7a6); }
+.xmas h3 { color: var(--pine-lo); opacity: .85; }
+.xmas .card.sel { background: #ffe08a; }
+.xmas .char-card:not(.sel):not(.locked) { background: linear-gradient(180deg, #e8f2fb, #fff); }
+.xmas .map-card .rand { background: linear-gradient(135deg, #d8283c, #8a1a2b 48%, #1f6b46 52%, #12442f); }
+.xmas .daily-info { background: radial-gradient(130% 160% at 50% 0%, #7a1626, #2a0b13); }
+.xmas .daily-info.practice { background: #12362c; }
+
+/* ---------- HUD: same boxes, same places, evergreen and berry */
+.xmas .hud-box { background: #12362c; border-color: var(--snow); }
+.xmas .hud-score { background: #8f1829; }
+.xmas .hud-score.dist.final { border-color: var(--gold); }
+.xmas .hud-score.dist.far { border-color: #e9c97a; }
+.xmas .hud-heat.h2 { background: #a8480a; } .xmas .hud-heat.h3 { background: #c81e10; }
+.xmas .hud-box::after { content: ''; position: absolute; left: 6px; right: 6px; top: -4px; height: 8px; background: var(--drift) 0 0 / 46px 8px repeat-x; border-radius: 6px 6px 0 0; }
+.xmas .hud-box { position: relative; }
+.xmas .icon-btn { box-shadow: inset 0 0 0 2px rgba(216,40,60,.55); }
+
+/* ---------- results, streak, leaderboard */
+.xmas .res-score b { color: var(--berry); }
+.xmas .res-score.beat b { color: var(--gold); }
+.xmas .res-title { color: var(--pine-lo); }
+.xmas .badge, .xmas .res-coach { background: var(--pine-lo); }
+.xmas .stat { border-color: var(--pine-lo); }
+.xmas .dchip { position: relative; border-color: var(--pine-lo); }
+.xmas .dchip.played::before { content: ''; position: absolute; top: -8px; width: 8px; height: 6px; border-radius: 3px 3px 0 0; background: #c9a24e; border: 1.5px solid var(--pine-lo); }   /* each day played hangs like an ornament */
+.xmas .lb-list { border-color: var(--pine-lo); }
+.xmas .lb-row { border-bottom-color: #dfeae2; }
+.xmas .lb-row.you { background: linear-gradient(90deg, #ffe08a, #ffd23f); }
+.xmas .lb-note { background: #e3f1e6; }
+.xmas .toast { background: var(--snow); border-color: var(--ink); box-shadow: 0 6px 0 var(--berry); }
+
+/* ---------- the flurry between screens (page.js) */
+.snow-sweep { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; }
+.snow-sweep i { position: absolute; left: -30px; border-radius: 50%; background: #fff; opacity: 0; animation: sweep .7s ease-in both; }
+@keyframes sweep { 15% { opacity: .85; } to { transform: translate(calc(100vw + 60px), 12vh); opacity: .2; } }
+@media (max-height: 520px) { .xmas .logo .edition { align-self: center; margin: 0; font-size: 12px; padding: 6px 14px; } .xmas .btn-daily { padding-top: 12px; } .xmas .panel { padding-top: 24px; } }

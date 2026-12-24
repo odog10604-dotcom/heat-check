@@ -23,6 +23,7 @@ Vanilla JS (ES modules) + Canvas 2D + WebAudio. All art is drawn in code and all
 | `js/config.js` | All tuning as plain data: meter, Heat, timing, the five rack spots |
 | `js/content/characters.js` | Roster data plus the parametric cartoon rig (front view, back view, centaur body), reactions, per-character body language (`MOTIONS`) |
 | `js/content/maps.js` | The three maps (`MAPS`); each is `{ id, name, draw(ctx, L, env) }`. Plus `ARENAS` / `DAILY_ARENA`: the Grand Casino Arena, used only for the official Daily |
+| `js/season/`, `css/christmas.css` | **Christmas Edition** (looks and words only): `season.js` the switch and copy, `festive.js` decorations and Santa hats, `winter.js` the snowy rooftop, `page.js` stylesheet and flurry. See "Christmas Edition" |
 | `js/content/modifiers.js` | The modifier library (data + isolated hooks), `CLASSIC`, `checkLibrary` |
 | `js/content/distance.js` | **Daily Distance stages** (distance, label, landmark) and the difficulty curve by distance; `stageView` (camera/framing per stage), `distanceHeadline` |
 | `js/content/dailies.js` | Daily modifier rotation (pinned days, weighted pick). **Unused since Daily Distance**: only `pinnedMapId` is read. Kept for when daily modifiers return |
@@ -284,6 +285,14 @@ Presentation only (distance replay hash and Quick Play 400-game hash unchanged).
 - **Menu stays current:** every 30 s on the home screen the Daily card re-renders (`renderDailyCard`): the "NEXT DAILY IN" countdown ticks, and when midnight UTC passes the card becomes the new Daily.
 - **Share:** text `🏀 HEAT CHECK! DAILY #n` / `📏 52 FT · 11 SHOTS[ · NEW BEST]` / squares / `🔥 n-DAY STREAK` / `Can you beat me? <link>`; full court `🏆 FULL COURT ✓` / `I beat today's challenge. Can you?`. The image is `renderDailyCard` in `share.js`: velvet, brass frame, event name, character in a pool of light, distance hero, shots survived, streak pill, the walk back in gold, `CAN YOU BEAT ME?`.
 - **Analytics:** `daily_completed.newBest`; `share_clicked` gains `distance`, `newBest`, `completed` (GA4: `new_personal_best`, `daily_distance_reached`, `daily_full_court_made`). Verified each fires once (share_clicked once per open and once per copy/send, by design).
+
+## Christmas Edition (Dec 24 2026, seasonal)
+
+- **One switch:** `XMAS` in `js/season/season.js`. Off = `ENABLED = false` and deploy. No end date: it stays up until the owner says so (their decision). Compare on localhost with `?season=off` / `?season=on`. With it off, scenes are pixel-identical to before (40 scenes checked).
+- **Looks and words only.** Rules, Daily schedule, map ids, storage and analytics are untouched; outcome digests are identical. The Midnight Rooftop (`rooftop`, same id) becomes the Christmas Rooftop; nothing was added to `MAPS`, because the Daily picks by position there.
+- **Santa hats** are per character in `HATS` (`festive.js`), drawn inside the head's space in `drawCharacter`, so every view, portrait and share card has them. The Knight's replaces his plume. The tail falls away from the hoop, clear of the ball.
+- **The meter's zone, marker and colours are unchanged**; only its frame has gold trim and holly at the ends. Snow is always drawn under the HUD, banners and meter.
+- **To remove:** delete both paths, then every use found by searching for `XMAS`.
 
 ## Results and sharing
 

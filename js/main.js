@@ -13,10 +13,14 @@ import { services, dailyBoard } from './services/index.js';     // everything th
 import { summarizeRun, shotCode, releaseProfile } from './services/analytics.js';
 import { shareText, renderShareCard, rackPoints, rackLevel, rackMax, RACK_SCALE } from './services/share.js';
 import { STAGES, madeDistance, distanceResult, REACT } from './content/distance.js';
+import { XMAS, COPY } from './season/season.js';
+import { dressPage, snowSweep } from './season/page.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+if (XMAS) dressPage(COPY);   // Christmas Edition: the stylesheet and the words on the page (js/season/)
 
 const canvas = $('#game'), ctx = canvas.getContext('2d');
 let L = null, dpr = 1, lastTs = 0;
@@ -24,7 +28,7 @@ let L = null, dpr = 1, lastTs = 0;
 const app = {
   screen: 'home', contest: null, time: 0,
   scene: { map: MAPS[0], character: CHARACTERS[0], env: { t: 0, hype: 0.25, burst: 0, groan: 0, heat: 0, score: 0, rack: 1 } },
-  setup: { mode: 'quick', charId: save.lastChar, mapId: save.lastMap },
+  setup: { mode: 'quick', charId: save.lastChar, mapId: XMAS && save.lastMap === 'random' ? 'rooftop' : save.lastMap },   // Christmas: feature the rooftop, unless they've picked a court
   lastOpts: null, results: null, attractT: 0, attractI: 0,
 };
 // Debug handle for the console. Local development only (or ?debug): nothing public should depend on it.
@@ -123,6 +127,7 @@ window.addEventListener('pageshow', (e) => {
 
 // ------------------------------------------------------------------ screens
 function show(screen) {
+  if (XMAS && app.screen !== screen && !(screen === 'play' && app.contest && app.contest.map.arena)) snowSweep();   // the arena has its own entrance
   app.screen = screen;
   for (const id of ['home', 'setup', 'results']) $('#' + id).classList.toggle('hidden', id !== screen);
   $('#hud').classList.toggle('hidden', screen !== 'play');
@@ -209,8 +214,8 @@ function goHome() {
   app.contest = null; setMusicHeat(0);
   const d = getDaily();
   renderDailyCard(d);
-  $('#quick-sub').textContent = save.best ? `Your best: ${save.best}/30` : 'Pick a hooper. Shoot your shot.';
-  app.scene.map = d.map;
+  $('#quick-sub').textContent = save.best ? `Your best: ${save.best}/30` : XMAS ? COPY.quickSub : 'Pick a hooper. Shoot your shot.';
+  app.scene.map = XMAS ? getMap('rooftop') : d.map;           // scenery behind the menu only; the Daily's own map is unchanged
   show('home');
   warnUnsaved(); askConsent();
 }
@@ -298,7 +303,7 @@ function renderMaps() {
     row.appendChild(b);
   };
   add('random', 'Surprise me', null);
-  for (const m of MAPS) add(m.id, m.name, m);
+  for (const m of XMAS ? [getMap('rooftop'), ...MAPS.filter((x) => x.id !== 'rooftop')] : MAPS) add(m.id, m.name, m);   // the Christmas rooftop is shown first
 }
 
 // ---- play
@@ -430,7 +435,7 @@ function abandoned(how) {
 function pauseGame() {
   const c = app.contest; if (!c || c.phase === 'done' || c.phase === 'finish' || c.paused) return;   // the run is already decided (and saved)
   c.pause();
-  openModal(`<h2>PAUSED</h2><p>The ball will wait. The crowd will not.</p><div class="modal-btns"><button class="btn btn-plain small" id="m-quit"><span class="big">QUIT</span></button><button class="btn btn-hot small" id="m-resume"><span class="big">RESUME</span></button></div>`);
+  openModal(`<h2>PAUSED</h2><p>${XMAS ? COPY.pause : 'The ball will wait. The crowd will not.'}</p><div class="modal-btns"><button class="btn btn-plain small" id="m-quit"><span class="big">QUIT</span></button><button class="btn btn-hot small" id="m-resume"><span class="big">RESUME</span></button></div>`);
   $('#m-resume').onclick = () => { closeModal(); c.resume(); };
   $('#m-quit').onclick = () => { closeModal(); abandoned('quit'); goHome(); };
 }
@@ -503,7 +508,7 @@ function coachFor(p) {
 }
 
 // ---- results
-const TITLES =[[30, 'FLAWLESS. FRAME IT.'], [26, 'ABSOLUTE BUCKET MERCHANT'], [22, 'CERTIFIED SHOOTER'], [18, 'RESPECTABLE HOOPER'], [14, 'PRETTY MID, HONESTLY'], [9, 'BRICKLAYER (UNION)'], [0, 'THE RIM FILED A COMPLAINT']];
+const TITLES = XMAS ? COPY.titles : [[30, 'FLAWLESS. FRAME IT.'], [26, 'ABSOLUTE BUCKET MERCHANT'], [22, 'CERTIFIED SHOOTER'], [18, 'RESPECTABLE HOOPER'], [14, 'PRETTY MID, HONESTLY'], [9, 'BRICKLAYER (UNION)'], [0, 'THE RIM FILED A COMPLAINT']];
 
 /** Is the run in progress (or `r`, once decided) still that day's official one? Only if nothing is kept for the date yet, or what is kept is provably this run: the same run id on both. With a server, the server decides. */
 function stillOfficial(date, r = null) {

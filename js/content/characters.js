@@ -3,6 +3,8 @@
 // New looks = new entries in the HAIR / ACCESSORIES / TOPS / BACK_TOPS / EMOTES / MOTIONS registries below.
 // Characters never change gameplay: every field here is looks, animation and words.
 import { OUT, rr, circ, fillStroke, FONT, lerp } from '../engine/draw.js';
+import { XMAS } from '../season/season.js';
+import { santaHat } from '../season/festive.js';
 
 // Optional character fields (beyond the obvious ones):
 //   faces   { expression: replacement } — how this character wears the shared expressions ('focus' -> 'calc', ...)
@@ -448,6 +450,7 @@ const HAIR = {
       if (o.back) {
         ctx.beginPath(); ctx.ellipse(0, -2, rx * 1.08, ry * 1.1, 0, Math.PI * 1.04, Math.PI * 1.96); ctx.closePath(); fillStroke(ctx, steel, 3);
         ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, -2, rx * 0.8, ry * 0.85, 0, Math.PI * 1.15, Math.PI * 1.45); ctx.stroke();
+        if (XMAS) return;                                                                                                          // the Santa hat goes where the plume goes
         rr(ctx, -6, -ry * 1.12, 12, ry * 0.95, 6); fillStroke(ctx, d.plume, 2.5);                                                 // the plume's crest, seen from behind
         ctx.beginPath(); ctx.moveTo(-9, -ry * 1.05); ctx.quadraticCurveTo(-14 + sway, -ry * 1.75, sway * 2, -ry * 1.9); ctx.quadraticCurveTo(14 + sway, -ry * 1.75, 9, -ry * 1.05); ctx.closePath();
         fillStroke(ctx, d.plume, 2.5);
@@ -461,6 +464,7 @@ const HAIR = {
       strokePath(ctx, [rx * 1.0, -ry * 0.56, -rx * 0.55, -ry * 0.12], 8, '#8d97a4');                                               // raised visor
       ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(rx * 0.75, -ry * 0.55); ctx.lineTo(rx * 0.1, -ry * 0.38); ctx.stroke();   // eye slit
       circ(ctx, -rx * 0.55, -ry * 0.12, 4); fillStroke(ctx, '#f2b632', 2);                                                        // hinge rivet
+      if (XMAS) return;
       ctx.beginPath(); ctx.moveTo(rx * 0.12, -ry * 1.06);                                                                          // plume: far too big
       ctx.quadraticCurveTo(rx * 0.05, -ry * 1.95, -rx * 0.9 - f + sway, -ry * 1.6);
       ctx.quadraticCurveTo(-rx * 1.55 - f * 1.5 + sway, -ry * 1.3, -rx * 1.8 - f * 2 + sway, -ry * 0.4);
@@ -807,6 +811,7 @@ export function drawCharacter(ctx, def, x, y, scale, pose = {}) {
     for (const a of def.acc || []) ACCESSORIES[a] && ACCESSORIES[a](ctx, def, rx, ry);
     hair.over && hair.over(ctx, def, rx, ry, hairO);
   }
+  if (XMAS) santaHat(ctx, def.id, rx, ry, hairO);
   if (def.glyphs && (expr === 'calc' || expr === 'crazed' || expr === 'shock')) drawGlyphs(ctx, rx, ry, t, expr === 'crazed' ? 5 : expr === 'shock' ? 3 : 2);
   ctx.restore();
 

@@ -2,6 +2,8 @@
 import { CONFIG, HEAT_LEVELS } from '../config.js';
 import { drawCharacter, stylePose } from '../content/characters.js';
 import { OUT, rr, circ, fillStroke, outlineText, clamp, lerp, FONT } from './draw.js';
+import { XMAS } from '../season/season.js';
+import { candy, garland, snowCap, snowfall, PINE } from '../season/festive.js';
 
 // How far the background slides either way as you walk the arc (world units). The camera orbits the hoop, so the
 // far wall moves the same way you walk: left corner -> right corner slides the background to the right.
@@ -57,10 +59,12 @@ export function drawBall(ctx, x, y, r, rot, { money = false, fire = false, alpha
   }
   const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
   if (money) { g.addColorStop(0, '#fff7b8'); g.addColorStop(0.6, '#ffc928'); g.addColorStop(1, '#d98a00'); }
+  else if (XMAS) { g.addColorStop(0, '#ff8d7a'); g.addColorStop(0.6, '#dc2b3e'); g.addColorStop(1, '#9c1428'); }
   else { g.addColorStop(0, '#ffbd6b'); g.addColorStop(0.6, '#f47a1c'); g.addColorStop(1, '#c9530a'); }
   circ(ctx, 0, 0, r); ctx.fillStyle = g; ctx.fill();
   ctx.save(); ctx.clip(); ctx.rotate(rot);
-  ctx.strokeStyle = money ? '#b33a2e' : OUT; ctx.lineWidth = Math.max(1.4, r * 0.13);
+  if (XMAS && !money) { ctx.fillStyle = '#1f8a55'; for (const s of [-1, 1]) { circ(ctx, s * r * 1.25, 0, r); ctx.fill(); } }   // the Christmas ball: red, evergreen side panels, cream seams
+  ctx.strokeStyle = money ? '#b33a2e' : XMAS ? '#fff3dc' : OUT; ctx.lineWidth = Math.max(1.4, r * 0.13);
   ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
   ctx.beginPath(); ctx.arc(-r * 1.25, 0, r, -1, 1); ctx.stroke(); ctx.beginPath(); ctx.arc(r * 1.25, 0, r, Math.PI - 1, Math.PI + 1); ctx.stroke();
   ctx.restore();
@@ -93,11 +97,18 @@ function hoopBack(ctx, L, swish, t) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(px, gy + 2); ctx.lineTo(px, y - 30); ctx.lineTo(bcx + sd * hw * 0.5, y - 46);
   ctx.strokeStyle = OUT; ctx.lineWidth = 15; ctx.stroke(); ctx.strokeStyle = '#7d7f96'; ctx.lineWidth = 9; ctx.stroke();
+  if (XMAS) candy(ctx, () => { ctx.beginPath(); ctx.moveTo(px, gy + 2); ctx.lineTo(px, y - 30); ctx.lineTo(bcx + sd * hw * 0.5, y - 46); }, 9);
   rr(ctx, px - 24, gy - 12, 48, 18, 6); fillStroke(ctx, '#55576e', 3);
   // backboard: a thin slab from the corners, a full rectangle from the top of the key
   const quad = (k, top, bot) => { ctx.beginPath(); ctx.moveTo(bcx - hw * k, top + shift(-1)); ctx.lineTo(bcx + hw * k, top + shift(1)); ctx.lineTo(bcx + hw * k, bot + shift(1)); ctx.lineTo(bcx - hw * k, bot + shift(-1)); ctx.closePath(); };
   quad(1, y - 104, y + 16); fillStroke(ctx, '#f4f6ff', 4);
   quad(0.5, y - 58, y - 14); ctx.strokeStyle = '#e83f5b'; ctx.lineWidth = 3; ctx.stroke();
+  if (XMAS) {   // snow on the box, a garland along the top edge: above the target square, so the shot still reads clean
+    const a = bcx - hw, b = bcx + hw, ya = y - 104 + shift(-1), yb = y - 104 + shift(1);
+    if (hw > 24) { garland(ctx, a, ya + 2, b, yb + 2, 6, { w: 9, t, bow: false, lights: 20 }); }
+    else snowCap(ctx, a, (ya + yb) / 2, b - a, 7);
+    snowCap(ctx, px - 25, gy - 11, 50, 5);
+  }
   // rim back half + back net
   netPath(ctx, L, swish, t, false);
   ctx.beginPath(); ctx.ellipse(x, y, rw, 6, 0, Math.PI, 0); ctx.strokeStyle = OUT; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = '#ff5a2a'; ctx.lineWidth = 4.5; ctx.stroke();
@@ -236,7 +247,7 @@ function drawIntro(ctx, L, c) {
   const y = L.h * 0.36, sc = 0.94 + 0.06 * sm(u / 0.5);
   ctx.save(); ctx.globalAlpha = ta; ctx.translate(L.w / 2, y); ctx.scale(sc, sc);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText("TONIGHT'S MAIN EVENT", 0, -54);
+  ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText(XMAS ? 'THE CHRISTMAS TOURNAMENT' : "TONIGHT'S MAIN EVENT", 0, -54);
   ctx.font = `900 56px ${FONT}`; ctx.shadowColor = 'rgba(255,190,90,.7)'; ctx.shadowBlur = 18; ctx.fillStyle = '#f1d58c'; ctx.fillText('HEAT CHECK!', 0, 0); ctx.shadowBlur = 0;
   ctx.font = `900 20px ${FONT}`; ctx.fillStyle = '#e9c97a'; ctx.fillText('D A I L Y   D I S T A N C E', 0, 48);
   ctx.font = `900 14px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText('YOUR ONE OFFICIAL RUN  ·  ONE MISS = DONE', 0, 78);
@@ -262,6 +273,7 @@ function drawRack(ctx, L, c) {
   for (let i = n - 1; i >= first; i--) { const s = c.slotPos(i); drawBall(ctx, s.x, s.y, 12 * sc, 0.4 + i, { money: plan ? !!(plan[base + i] && plan[base + i].money) : i === n - 1 }); }
   rr(ctx, x - 44, gy - 92, 88, 9, 4); fillStroke(ctx, '#e83f5b', 3);
   rr(ctx, x - 44, gy - 50, 88, 7, 3); fillStroke(ctx, '#c9cbe0', 3);
+  if (XMAS) garland(ctx, x - 42, gy - 82, x + 42, gy - 82, 9, { w: 8, t: c.time, bow: false, lights: 17 });
 }
 
 const TRAIL = [null, '255,210,80', '255,140,40', '255,80,20'];
@@ -302,6 +314,12 @@ function drawParticles(ctx, ps, hot) {
   ctx.globalAlpha = 1;
 }
 
+/** A sprig of holly on the meter's frame. */
+function holly(ctx, x, y, s) {
+  for (const a of [-0.5, 0.45]) { ctx.beginPath(); ctx.ellipse(x + s * 4 - a * 14, y + Math.abs(a) * 6, 9, 4.6, a, 0, 7); fillStroke(ctx, PINE, 2); }
+  circ(ctx, x + s * 3 - 3, y + 2, 3.2); fillStroke(ctx, '#ff4d4d', 1.6); circ(ctx, x + s * 3 + 4, y + 3, 3.2); fillStroke(ctx, '#ff4d4d', 1.6);
+}
+
 function drawMeter(ctx, L, c) {
   const m = L.meter, { x, y, w, h } = m, win = c.windows(), tgt = c.target, heat = c.heatLevel, t = c.time;
   const hc = HEAT_LEVELS[heat].color, live = c.phase === 'meter';
@@ -317,6 +335,8 @@ function drawMeter(ctx, L, c) {
   }
   rr(ctx, x - 7, y - h / 2 - 7, w + 14, h + 14, h / 2 + 7); ctx.fillStyle = OUT; ctx.fill();
   if (heat > 0) { ctx.strokeStyle = hc; ctx.lineWidth = 3; ctx.stroke(); }
+  else if (XMAS) { ctx.strokeStyle = '#e9c97a'; ctx.lineWidth = 2.5; ctx.stroke(); }
+  if (XMAS) for (const s of [-1, 1]) holly(ctx, s < 0 ? x - 6 : x + w + 6, y - h / 2 - 5, s);   // outside the bar's ends: nothing over the zone or the marker, and nothing moves
   rr(ctx, x, y - h / 2, w, h, h / 2); ctx.fillStyle = '#4a3b66'; ctx.fill();
   ctx.save(); ctx.clip();
   // travelled portion
@@ -438,6 +458,7 @@ export function drawScene(ctx, L, scene) {
     drawBall(ctx, L.shooterX + 26 * cs, L.shooterY + (-112 + Math.sin(t * 3) * 3) * cs, 14 * cs, t * 2, {});
   }
   hoop((H) => hoopFront(ctx, H, swish, t));
+  if (scene.map.snow) snowfall(ctx, L.w, L.h, t, 16, { heat, size: 1.7, alpha: 0.5, front: true });   // a few big flakes nearer the camera; the HUD, banners and meter are drawn over them
   if (c) drawParticles(ctx, c.particles, false);
   if (c && c.mod.draws) c.mod.fire('draw', { layer: 'scene', g: ctx, L, t });
   ctx.restore();                                   // end of camera (shake + kick): everything below stays steady

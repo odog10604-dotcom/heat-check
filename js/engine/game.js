@@ -8,6 +8,7 @@ import { spotLayout } from './render.js';
 import * as rules from './rules.js';
 import { createModifierRuntime } from './modrun.js';
 import { madeDistance, REACT, SHOT_TYPES } from '../content/distance.js';
+import { XMAS, COPY } from '../season/season.js';
 
 const CALLS = {
   perfect: ['PERFECT!', 'SPLASH!', 'WET!', "CHEF'S KISS!", 'PURE!'],
@@ -18,6 +19,7 @@ const CALLS = {
   board: ['BRICK', 'CLANK', 'BUILDING A HOUSE'],
   long: ['WAY LONG', 'TOO STRONG', 'CALM DOWN'],
 };
+if (XMAS) for (const k of Object.keys(COPY.calls)) CALLS[k] = CALLS[k].flatMap((c, i) => (COPY.calls[k][i] ? [c, COPY.calls[k][i]] : [c]));   // a few seasonal calls among the usual ones
 // Heat-flavoured calls replace the normal ones on a clean make once you're Hot / On Fire.
 const HOT_CALLS = ['SIZZLING!', 'COOKING!', 'TOO HOT!', 'SCORCHER!'];
 const FIRE_CALLS = ['ON FIRE!', 'NUCLEAR!', 'CALL 911!', 'UNSTOPPABLE!', 'INFERNO!', 'HEAT CHECK!'];

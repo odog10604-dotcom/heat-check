@@ -8,7 +8,10 @@ import { applyEmote, drawCharacter } from '../content/characters.js';
 import * as rules from '../engine/rules.js';
 import { getModifier, CLASSIC } from '../content/modifiers.js';
 import { STAGES, distanceResult } from '../content/distance.js';
+import { XMAS } from '../season/season.js';
+import { garland, wreath, snowfall } from '../season/festive.js';
 
+const BALL = XMAS ? '🎄' : '🏀';   // Christmas Edition: how a share starts
 const isDistance = (r) => !!r && r.format === 'distance';
 /** Daily Distance progress as squares: 🟧 made, ❌ the miss, ⬛ never reached (🏆 at the end if it was beaten). */
 export function distanceSquares(r) {
@@ -80,7 +83,7 @@ export function shareText(r, info = {}) {
     const res = distanceResult(r.stage || 0), shots = r.makes || 0, streak = info.streak || 0, link = siteLink('daily');
     const head = r.completed ? '🏆 FULL COURT ✓' : shots ? `📏 ${res.line} · ${shots} ${shots === 1 ? 'SHOT' : 'SHOTS'}${info.newBest ? ' · NEW BEST' : ''}` : '🧱 MISSED THE LAYUP';
     return [
-      `🏀 ${GAME.title} DAILY${d ? ` #${d.number}` : ''}`,
+      `${BALL} ${GAME.title} DAILY${d ? ` #${d.number}` : ''}`,
       head,
       r.completed ? "I beat today's challenge. Can you?" : '',
       distanceSquares(r),
@@ -89,11 +92,18 @@ export function shareText(r, info = {}) {
     ].filter(Boolean).join('\n');
   }
   return [
-    `🏀 ${GAME.title} ${d ? `Daily #${d.number} ` : ''}— ${r.score}/30${info.newBest ? ' (new best!)' : ''}`,
+    `${BALL} ${GAME.title} ${d ? `Daily #${d.number} ` : ''}— ${r.score}/30${info.newBest ? ' (new best!)' : ''}`,
     rackPoints(r).map((p, i) => RACK_SCALE[rackLevel(p, rackMax(r)[i])].emoji).join(''),
     `⭐${r.perfects} 💰${r.moneyMade}/5 ⚡${r.bestStreak} ${r.maxHeat ? '🔥'.repeat(r.maxHeat) : '🧊'}`,
     siteLink(d ? 'daily' : 'quick'),
   ].filter(Boolean).join('\n');
+}
+
+/** Christmas Edition trim for both image cards: snow behind everything, a garland across the top, a wreath in each corner. */
+function dressCard(ctx, W, H, y) {
+  snowfall(ctx, W, H, 3, 60, { alpha: 0.28 });
+  for (let i = 0; i < 4; i++) garland(ctx, 24 + i * 138, y, 24 + (i + 1) * 138, y, 9, { w: 11, lights: 26, bow: i > 0 });
+  for (const x of [38, W - 38]) wreath(ctx, x, y + 8, 18);
 }
 
 function fitText(ctx, text, x, y, size, maxW, weight = 900) {
@@ -110,12 +120,13 @@ export function renderShareCard(canvas, r, info = {}) {
   if (isDistance(r)) return renderDailyCard(canvas, r, info);
   const W = 600, H = 630; canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d'), d = info.daily, INK = '#2b1e3a';
-  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#ff8a1f'); g.addColorStop(1, '#e83f5b');
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, XMAS ? '#d8283c' : '#ff8a1f'); g.addColorStop(1, XMAS ? '#1f6b46' : '#e83f5b');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   ctx.globalAlpha = 0.1; ctx.fillStyle = '#fff';
   for (let i = -H; i < W; i += 60) { ctx.beginPath(); ctx.moveTo(i, H); ctx.lineTo(i + 30, H); ctx.lineTo(i + H + 30, 0); ctx.lineTo(i + H, 0); ctx.fill(); }
   ctx.globalAlpha = 1;
-  rr(ctx, 20, 20, W - 40, H - 40, 34); ctx.fillStyle = INK; ctx.fill();
+  rr(ctx, 20, 20, W - 40, H - 40, 34); ctx.fillStyle = XMAS ? '#0d1f38' : INK; ctx.fill();
+  if (XMAS) dressCard(ctx, W, H, 34);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
 
   // ---- logo and which game
@@ -200,6 +211,7 @@ function renderDailyCard(canvas, r, info = {}) {
   ctx.fillStyle = glow; ctx.fillRect(0, 0, W, 320);
   rr(ctx, 16, 16, W - 32, H - 32, 26); ctx.lineWidth = 4; ctx.strokeStyle = BRASS; ctx.stroke();
   rr(ctx, 26, 26, W - 52, H - 52, 20); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(201,162,78,.55)'; ctx.stroke();
+  if (XMAS) dressCard(ctx, W, H, 28);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   // the event's name
   ctx.font = `900 46px ${FONT}`; const tg = ctx.createLinearGradient(0, 56, 0, 96); tg.addColorStop(0, '#fff0c2'); tg.addColorStop(1, '#d8ad55');

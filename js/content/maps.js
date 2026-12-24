@@ -4,6 +4,9 @@
 // To add Map 4: write another object with a draw() and push it into MAPS.
 import { mulberry32 } from '../core/rng.js';
 import { OUT, rr, circ, fillStroke, FONT } from '../engine/draw.js';
+import { XMAS } from '../season/season.js';
+import { garland, bulbs, wreath, tree, treeLights, snowCap, snowfall, miniHat } from '../season/festive.js';
+import { drawWinterRooftop, WINTER_COURT } from '../season/winter.js';
 
 const SHIRTS = ['#e83f5b', '#3fb6a8', '#ffd23f', '#6c7bff', '#ff8a1f', '#9b5de5', '#f15bb5', '#ffffff'];
 const SKINS = ['#f2b98f', '#b97a50', '#8a5a3c', '#f7d2b0', '#d99a6c'];
@@ -35,6 +38,7 @@ function fan(ctx, f, env) {
   circ(ctx, x - 3 * s, y - 23 * s, 1.4 * s); ctx.fill(); circ(ctx, x + 4 * s, y - 23 * s, 1.4 * s); ctx.fill();
   if (g > 0.3) { ctx.beginPath(); ctx.arc(x + 0.5 * s, y - 15 * s, 3 * s, Math.PI * 1.15, Math.PI * 1.85); ctx.lineWidth = 1.5; ctx.stroke(); }
   else if (hy > 0.45) { circ(ctx, x + 0.5 * s, y - 17.5 * s, 2.6 * s); ctx.fill(); }
+  if (XMAS && f.th > 0.5) miniHat(ctx, x, y - 27.5 * s, s * 0.95, f.ph > 3.14 ? 1 : -1);
   const heat = env.heat || 0;
   if (heat >= 2 && g < 0.3 && f.th < (heat === 3 ? 0.5 : 0.33)) {   // Hot: some fans hold up flame signs; On Fire: lots of them
     const sx = x + Math.sin(env.t * 6 + f.ph) * 3 * s, sy = y - 50 * s;
@@ -102,6 +106,9 @@ const gym = {
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `900 15px ${FONT}`; ctx.fillText(b[0], x + bw / 2, y + 34); ctx.fillText(b[1], x + bw / 2, y + 56);
     });
+    if (XMAS) {                                                          // garland right across the wall, wreaths between the windows
+      for (let x = -40; x < w; x += 190) { garland(ctx, x, gy - 432, x + 190, gy - 432, 24, { w: 11, t: env.t }); wreath(ctx, x + 60, gy - 488, 21, env.t); snowCap(ctx, x + 100, gy - 450, 110, 7); }
+    }
     // scoreboard (shows the real score)
     const sx = w / 2 - 100, sy = gy - 410;
     rr(ctx, sx, sy, 200, 96, 12); fillStroke(ctx, '#2b1e3a', 5, env.heat >= 2 ? (env.heat === 3 && Math.sin(env.t * 10) > 0 ? '#ff5a1f' : '#ff9a3a') : '#57466e');
@@ -118,6 +125,7 @@ const gym = {
     }
     for (const f of c.fans) fan(ctx, f, env);
     ctx.fillStyle = '#7b4826'; ctx.fillRect(0, gy - 48, w, 16);
+    if (XMAS) for (const [f, th] of [[0.23, 190], [0.8, 210]]) { tree(ctx, w * f, gy - 26, th, false); treeLights(ctx, w * f, gy - 26, th, env.t, env.heat || 0); }
     // mascot: a person in a pigeon suit who is doing their best
     this.mascot(ctx, w * 0.5 + Math.sin(env.t * 0.7) * 30, gy - 30, env);
     // floor
@@ -144,6 +152,7 @@ const gym = {
     circ(ctx, x - 2, yy - 76, 6.5); fillStroke(ctx, '#fff', 2); circ(ctx, x + 11, yy - 77, 5.5); fillStroke(ctx, '#fff', 2);
     ctx.fillStyle = OUT; const gx = env.groan > 0.3 ? 0 : Math.sin(env.t * 9) * 2 * hy;
     circ(ctx, x - 1 + gx, yy - 76, 2.2); ctx.fill(); circ(ctx, x + 12 - gx, yy - 77, 2); ctx.fill();
+    if (XMAS) miniHat(ctx, x + 1, yy - 88, 1.6, -1);
   },
 };
 
@@ -171,6 +180,7 @@ const beach = {
     ctx.fillStyle = OUT; // the sun is wearing sunglasses. obviously.
     rr(ctx, sx - 30, sy - 12, 26, 15, 6); ctx.fill(); rr(ctx, sx + 4, sy - 12, 26, 15, 6); ctx.fill(); ctx.fillRect(sx - 6, sy - 8, 12, 4);
     ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(sx, sy + 12, 14, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    if (XMAS) miniHat(ctx, sx, sy - 40 * pulse, 3.6);
     // clouds
     ctx.fillStyle = 'rgba(255,255,255,.9)';
     for (const cl of c.clouds) {
@@ -198,6 +208,10 @@ const beach = {
     ctx.lineTo(w, gy - 74); ctx.lineTo(0, gy - 74); ctx.fill();
     // palms
     for (const [px, lean] of [[36, 0.12], [w - 44, -0.14]]) this.palm(ctx, px, gy - 58, lean, t, env.hype);
+    if (XMAS) {                                                          // lights wound round the palms, and strung between posts along the sand
+      for (const [px, lean] of [[36, 0.12], [w - 44, -0.14]]) for (let i = 0; i < 11; i++) { const u = i / 10, x = px + lean * 240 * u * u + Math.sin(i * 2.2) * 7, y = gy - 64 - u * 214; ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 2 + i * 2); ctx.fillStyle = ['#ff4d4d', '#fff3c8', '#35d07c'][i % 3]; circ(ctx, x, y, 4.2); ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = OUT; ctx.stroke(); } ctx.globalAlpha = 1;
+      for (let x = -30; x < w; x += 170) { ctx.strokeStyle = OUT; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, gy - 40); ctx.lineTo(x, gy - 196); ctx.stroke(); garland(ctx, x, gy - 194, x + 170, gy - 194, 26, { w: 9, t }); }
+    }
     // umbrellas + beachgoers
     for (const u of c.umbrellas) {
       ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(u.x, gy - 40); ctx.lineTo(u.x + 6, gy - 122); ctx.stroke();
@@ -219,6 +233,7 @@ const beach = {
     ctx.beginPath(); ctx.ellipse(cx, cy - 2, 15, 10, 0, 0, 7); fillStroke(ctx, '#e74c3c', 3);
     ctx.fillStyle = '#fff'; circ(ctx, cx - 5, cy - 12, 4); ctx.fill(); circ(ctx, cx + 5, cy - 12, 4); ctx.fill();
     ctx.fillStyle = OUT; circ(ctx, cx - 5, cy - 12, 1.8); ctx.fill(); circ(ctx, cx + 5, cy - 12, 1.8); ctx.fill();
+    if (XMAS) miniHat(ctx, cx, cy - 17, 0.8);
     // seagull
     const gxp = ((t * 60) % (w + 300)) - 150, gyp = hz - 60 + Math.sin(t * 1.3) * 20, fl = Math.sin(t * 9) * 8;
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(gxp - 16, gyp - fl); ctx.quadraticCurveTo(gxp - 6, gyp - 6, gxp, gyp); ctx.quadraticCurveTo(gxp + 6, gyp - 6, gxp + 16, gyp - fl); ctx.stroke();
@@ -237,8 +252,10 @@ const beach = {
 
 // ------------------------------------------------------------------ ROOFTOP
 const rooftop = {
-  id: 'rooftop', name: 'Midnight Rooftop', blurb: 'The pigeons have seen things.',
+  id: 'rooftop', name: XMAS ? 'Christmas Rooftop' : 'Midnight Rooftop', blurb: 'The pigeons have seen things.',
+  ...(XMAS ? { court: WINTER_COURT, snow: true } : {}),
   draw(ctx, L, env) {
+    if (XMAS) return drawWinterRooftop(this, ctx, L, env, { cached, bake, blit, fan, makeFans });   // js/season/winter.js
     const { w, h, groundY: gy } = L, t = env.t, base = gy - 60;
     const c = cached(this, L, () => {
       const r = mulberry32(33), far = [], near = [];
@@ -342,6 +359,7 @@ function guest(ctx, g, env, rim) {
   ctx.fillStyle = NIGHT;
   ctx.beginPath(); ctx.moveTo(x - 15 * s, y + 18 * s); ctx.quadraticCurveTo(x - 15 * s, y - 2 * s, x, y - 3 * s); ctx.quadraticCurveTo(x + 15 * s, y - 2 * s, x + 15 * s, y + 18 * s); ctx.fill();
   ctx.beginPath(); ctx.ellipse(x, y - 13 * s, 8 * s, 9.5 * s, 0, 0, 7); ctx.fill();
+  if (XMAS && g.th > 0.6) { ctx.globalAlpha = 0.8; miniHat(ctx, x, y - 20 * s, s * 0.85, g.ph > 3.14 ? 1 : -1); }
   ctx.fillStyle = g.dress; ctx.globalAlpha = 0.55 * rim;
   if (g.tie) { ctx.beginPath(); ctx.moveTo(x - 3 * s, y - 2 * s); ctx.lineTo(x + 3 * s, y - 2 * s); ctx.lineTo(x, y + 9 * s); ctx.fill(); }
   else { ctx.beginPath(); ctx.ellipse(x, y + 8 * s, 10 * s, 7 * s, 0, Math.PI, 0); ctx.fill(); }
@@ -443,10 +461,12 @@ const casino = {
       ctx.fillStyle = vgrad(ctx, hy0, balc, [[0, 'rgba(6,3,5,1)'], [0.45, 'rgba(6,3,5,.8)'], [0.8, 'rgba(6,3,5,.35)'], [1, 'rgba(6,3,5,.1)']]);
       ctx.fillRect(hx0, hy0, w * 1.44, balc - hy0);
       balcony.forEach((g, i) => { if (!alive(g, i)) guest(ctx, g, still, 1); });
+      if (XMAS) for (const x of cols) wreath(ctx, x, balc - 128, 20);
       ctx.fillStyle = WALNUT; ctx.fillRect(hx0, balc, w * 1.44, 36);
       ctx.fillStyle = BRASS; ctx.fillRect(hx0, balc - 2, w * 1.44, 4); ctx.fillRect(hx0, balc + 33, w * 1.44, 3);
       ctx.strokeStyle = BRASS_LO; ctx.lineWidth = 2.5; ctx.beginPath(); for (let x = hx0; x < hx0 + w * 1.44; x += 16) { ctx.moveTo(x, balc - 26); ctx.lineTo(x, balc - 2); } ctx.stroke();
       ctx.fillStyle = BRASS; ctx.fillRect(hx0, balc - 29, w * 1.44, 4);
+      if (XMAS) for (let i = 0; i < cols.length - 1; i++) garland(ctx, cols[i], balc - 26, cols[i + 1], balc - 26, 26, { w: 11, lights: 22 });
     });
     // the lower wall and the courtside guests (not scaled with distance)
     const lower = bake(0, gy - 160, w, 130, res, (ctx) => {
@@ -455,6 +475,7 @@ const casino = {
       for (let x = ((cx % 120) + 120) % 120 - 120; x < w; x += 120) { rr(ctx, x + 10, gy - 120, 100, 70, 4); ctx.stroke(); }
       floor.forEach((g, i) => { if (!alive(g, i)) guest(ctx, g, still, 1); });
     });
+    const pines = XMAS ? bake(0, gy - 290, w, 300, res, (ctx) => { for (const [f, th] of [[0.2, 220], [0.8, 220]]) tree(ctx, w * f, gy - 26, th, false); }) : null;
     // the sign: tonight's featured attraction, backlit brass letters on black (the glow is the expensive part: baked)
     const sign = bake(-280, -200, 560, 400, res, (ctx) => {
       const halo = ctx.createRadialGradient(0, 0, 20, 0, 0, 260); halo.addColorStop(0, 'rgba(255,200,120,.26)'); halo.addColorStop(1, 'rgba(255,180,100,0)');
@@ -464,11 +485,12 @@ const casino = {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = `900 44px ${FONT}`; ctx.shadowColor = 'rgba(255,190,90,.8)'; ctx.shadowBlur = 14;
       ctx.fillStyle = vgrad(ctx, -34, 6, [[0, '#fff0c2'], [0.55, BRASS_HI], [1, '#d8ad55']]); ctx.fillText('HEAT CHECK!', 0, -10);
-      ctx.shadowBlur = 0; ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#e9c97a'; ctx.fillText('D  A  I  L  Y', 0, 26);
-      ctx.fillStyle = BRASS; ctx.fillRect(-120, 25, 60, 1.5); ctx.fillRect(60, 25, 60, 1.5);
+      ctx.shadowBlur = 0; ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#e9c97a'; ctx.fillText(XMAS ? 'C H R I S T M A S   D A I L Y' : 'D  A  I  L  Y', 0, 26);
+      if (XMAS) { garland(ctx, -165, -50, 165, -50, 7, { w: 11, lights: 24, bow: false }); wreath(ctx, -165, -48, 15); wreath(ctx, 165, -48, 15); }
+      else { ctx.fillStyle = BRASS; ctx.fillRect(-120, 25, 60, 1.5); ctx.fillRect(60, 25, 60, 1.5); }
     });
     const chand = [1.35, 1.05].map((size) => { const ch = makeChandelier(r, size); ch.sprite = bake(-200 * size, -170 * size, 400 * size, 400 * size, res, (ctx) => chandelier(ctx, 0, 0, ch)); return ch; });
-    return { res, top, balc, oy, hall, lower, sign, chand, live: { balcony: balcony.filter(alive), floor: floor.filter(alive) } };
+    return { res, top, balc, oy, hall, lower, pines, sign, chand, live: { balcony: balcony.filter(alive), floor: floor.filter(alive) } };
   },
   draw(ctx, L, env) {
     const { w, h, groundY: gy } = L, t = env.t, cx = w / 2, lights = env.lights ?? 1, fin = env.final ? 1 : 0;
@@ -518,6 +540,7 @@ const casino = {
     ctx.restore();
     blit(ctx, c.lower);
     for (const g of c.live.floor) guest(ctx, g, env, rim);
+    if (c.pines) { blit(ctx, c.pines); for (const f of [0.2, 0.8]) treeLights(ctx, w * f, gy - 26, 220, t, env.heat || 0); }
     // the floor: polished dark walnut with a burgundy carpet apron, the chandeliers reflected in the varnish
     ctx.fillStyle = '#5a1020'; ctx.fillRect(0, gy - 36, w, 12); ctx.fillStyle = BRASS; ctx.fillRect(0, gy - 37, w, 2); ctx.fillRect(0, gy - 25, w, 2);
     ctx.fillStyle = vgrad(ctx, gy - 24, h, [[0, '#4a2a19'], [0.4, '#3a2014'], [1, '#26140c']]); ctx.fillRect(0, gy - 24, w, h - gy + 24);
