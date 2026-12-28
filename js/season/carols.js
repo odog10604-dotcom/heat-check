@@ -8,7 +8,7 @@
 // A step is a sixteenth of the game's bar; 8 steps are one bar of the carol, so its quarter note is 2 steps.
 // Tunes are "note length" pairs, `.` is a rest and `|` only marks the bars. Chords change every 4 steps.
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const midi = (s) => 12 * (+s.at(-1) + 1) + NOTE[s[0]] + (s[1] === '#' ? 1 : 0);
+const midi = (s) => 12 * (+s[s.length - 1] + 1) + NOTE[s[0]] + (s[1] === '#' ? 1 : 0);
 const CHORDS = { C: [48, 0, 4, 7], F: [41, 0, 4, 7], G: [43, 0, 4, 7], D: [38, 0, 4, 7], E: [40, 0, 4, 7], Am: [45, 0, 3, 7], Dm: [38, 0, 3, 7], Em: [40, 0, 3, 7] };
 
 const jingleA = 'E5 2 E5 2 E5 4 | E5 2 E5 2 E5 4 | E5 2 G5 2 C5 3 D5 1 | E5 8 | F5 2 F5 2 F5 3 F5 1 | F5 2 E5 2 E5 2 E5 1 E5 1 |';
