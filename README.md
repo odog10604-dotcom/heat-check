@@ -68,7 +68,8 @@ Add these to the URL:
 
 ## Going online later
 
-The game runs fully on the device and sends nothing anywhere. `js/services/index.js` is the single boundary the
+The game runs fully on the device; there is no game server. The only game data it sends is Google Analytics events, on
+the deployed site, when the visitor's choice and location allow it. `js/services/index.js` is the single boundary the
 outside world plugs into. Set `GAME.api` in `js/config.js` to switch from local to HTTP adapters.
 
 | Topic | Document |
@@ -83,7 +84,8 @@ outside world plugs into. Set `GAME.api` in `js/config.js` to switch from local 
 - **Leaderboard is local.** `js/services/local.js` stores your score on-device and fills the board with
   simulated rivals. The HTTP adapter (`js/services/http.js`) is written but has no server to talk to yet.
 - **Daily attempt lock** is client-side only (the first run to be decided counts); a server should enforce it.
-- **Analytics go nowhere.** Events are shaped and can be printed, but no provider is connected.
+- **Analytics is not a placeholder:** Google Analytics 4 is connected on the live site. It stays off in development and in
+  any build without a measurement ID. What it receives, and when, is in `docs/ANALYTICS.md`.
 - **No ads.** The placements exist (results screen, home screen, between games) but no ad provider is
   installed, so nothing shows and the layout is unchanged.
 - The public address is `https://www.gameheatcheck.com` (`url` in `site.json`); the icons and share image in `site/` are placeholders.

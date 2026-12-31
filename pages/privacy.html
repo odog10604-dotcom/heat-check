@@ -1,12 +1,12 @@
 <!-- {"title": "Privacy", "description": "What Heat Check! stores on your device, how it uses Google Analytics, how to turn analytics off, and what would change if the site shows ads."} -->
 <h1>Privacy</h1>
 <p><b>Last updated:</b> {{updated}}</p>
-<p class="lede">The short version: there are no accounts, we never ask for your name or email to play, your game progress stays on your device, and we use Google Analytics to see how the game is used.</p>
+<p class="lede">The short version: there are no accounts, we never ask for your name or email to play, your game progress is saved on your device, and we use Google Analytics to see how the game is used.</p>
 
 <h2>What is saved on your device</h2>
-<p>The game saves these in your browser's local storage. Nothing in them is uploaded to us.</p>
+<p>The game saves these in your browser's local storage. The save itself isn't uploaded. When analytics is on, a few details from your game progress are sent to Google, as described under Analytics below.</p>
 <ul>
-<li><b>Your game progress</b> (<code>heatcheck.v1</code>): best scores, unlocks, Daily results, the last character and court you picked, whether sound is off. Saved Daily results include the timing of each shot.</li>
+<li><b>Your game progress</b> (<code>heatcheck.v1</code>): best scores, how many games you've finished, unlocks, Daily results, the last character and court you picked, whether sound is off. Saved Daily results include the timing of each shot.</li>
 <li><b>Your analytics choice</b> (<code>heatcheck.consent.v1</code>), if you made one: on or off. A second entry (<code>heatcheck.consent.set</code>) only notes that you chose. If the choice itself goes missing, or the browser won't let us read it, analytics stays off until you choose again.</li>
 <li><b>An anonymous player</b> (<code>site.player.v1</code>): a random id and a made-up display name, which you can change on the leaderboard. The id is not sent to Google Analytics, and neither is the name. The current leaderboard runs on your device, with simulated rivals.</li>
 <li><b>A copy of the game</b> in the browser's cache, so it can open without a connection.</li>
@@ -17,7 +17,7 @@
 <p>We use Google Analytics 4 to improve the game: to see whether the difficulty is right, whether people come back, and which parts get played. The text pages, like this one, don't load it. When analytics is on, Google receives:</p>
 <ul>
 <li>ordinary visit information, such as your device type, browser, approximate location worked out from your IP address, the page address, and the site you came from;</li>
-<li>game events, such as a game starting or finishing, the mode, character and court, the score, how far you got, your streaks, how long the game took and how many you've played this visit, whether someone used Share, and where in the game an error happened. Share events carry the result, not what you wrote or who you sent it to.</li>
+<li>game events, such as a game starting or finishing, the mode, character and court, the score, how far you got, your streaks, how long the game took and how many you've played this visit, whether someone used Share, and where in the game an error happened. They can also include details from your saved progress: how many games you've finished in this browser, your previous best score when you beat it, how close you are to an unlock, whether a Daily result is a new best, and whether you've already played today's Daily. Share events carry the result, not what you wrote or who you sent it to.</li>
 </ul>
 <p>Google Analytics normally sets cookies named <code>_ga</code> and <code>_ga_</code> followed by an id. They hold a random number that lets it recognise a returning browser, and they last up to two years. Advertising storage, Google signals and ad personalisation are turned off.</p>
 <p>We don't send Google your name, your player name or your player id. The cookie number, device details and location can still count as personal data under some laws, so we treat analytics as your choice:</p>

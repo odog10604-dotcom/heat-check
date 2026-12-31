@@ -83,7 +83,7 @@ Recommended GA4 settings: **Admin → Data streams → Enhanced measurement**: t
 
 ### Privacy boundaries
 
-- Sent: short ids (character, map, modifier, mode), integers (scores, counts, seconds), dates, booleans as `"true"`/`"false"`. Nothing typed by the player, no player name, no player id, no localStorage contents, no clipboard or share text, no shot-by-shot timing (the per-shot `shots` code and timing arrays stay out of GA4).
+- Sent: short ids (character, map, modifier, mode), integers (scores, counts, seconds), dates, booleans as `"true"`/`"false"`. Nothing typed by the player, no player name, no player id, no clipboard or share text, no shot-by-shot timing (the per-shot `shots` code and timing arrays stay out of GA4). The game save itself is never uploaded, but some values come from it, including `games_played`, `previous_best`, `milestone`, `unlocked`, `new_personal_best`, `already_played`, and the saved Daily result in `share_clicked`.
 - The page address GA4 sees is origin + path + `utm_*` parameters only (`cleanLocation`): debug switches and every other query parameter are stripped. Cross-site referrers are already trimmed to their origin by the browser's default referrer policy (`strict-origin-when-cross-origin`, also sent as a header).
 - `app_error` sends only *where* an error happened, never its message.
 - Consent Mode: `ad_storage`, `ad_user_data` and `ad_personalization` are always **denied**; Google signals and ad personalisation are off. `analytics_storage` is granted, because Google's script is only created once analytics may run. As a second safety net, Google itself still denies analytics cookies in the EEA, UK and Switzerland to anyone who hasn't pressed ALLOW (`CONSENT_REGIONS`), in case our country lookup was wrong.
