@@ -1,7 +1,8 @@
 // Fully synthesized audio: zero asset downloads. SFX are one-shot functions; music is a
 // tiny step sequencer whose layers and tempo follow the Heat level.
-import { XMAS } from '../season/season.js';
+import { XMAS, NYE } from '../season/season.js';
 import { carolStep, CAROL_STEPS, dressSounds } from '../season/carols.js';
+import { partyStep, PARTY_STEPS, dressPartySounds } from '../season/auld.js';
 
 let ctx = null, master, sfxBus, musicBus, musicFilter, noiseBuf, muted = false;
 
@@ -196,9 +197,10 @@ const BASS = [
 const ARP = [0, 7, 12, 15, 12, 7, 15, 19, 12, 7, 15, 12, 19, 15, 12, 7];
 const HOOK = [12, , 15, , 19, , 17, 15, 12, , 10, , 12, , , ,];   // On Fire lead line
 
-const LOOP = XMAS ? CAROL_STEPS : 64;
+const LOOP = XMAS ? CAROL_STEPS : NYE ? PARTY_STEPS : 64;
 function playStep(step, at) {
   if (XMAS) return carolStep(step, at, music.heat, { tone, noise, bus: musicBus });   // Christmas Edition: carols on the same beat
+  if (NYE) return partyStep(step, at, music.heat, { tone, noise, bus: musicBus });     // New Year's: Auld Lang Syne, likewise
   const s = step % 16, bar = Math.floor(step / 16) % 4, h = music.heat, root = ROOTS[bar], bus = musicBus;
   const kick = h >= 2 ? s % 4 === 0 : (s === 0 || s === 8 || (h === 1 && s === 10));
   if (kick) { tone({ f: 150, f2: 42, d: 0.16, v: 0.7, bus, at }); }
@@ -276,6 +278,7 @@ export function startMusic() {
 /** Hold the music for a few seconds, then start again from the top. */
 function restMusic(seconds) { if (ctx) { music.next = ctx.currentTime + seconds; music.step = 0; } }
 if (XMAS) dressSounds(sfx, { tone, noise, rest: restMusic });
+if (NYE) dressPartySounds(sfx, { tone, noise, rest: restMusic });
 export function stopMusic() { music.on = false; clearInterval(music.timer); }
 /** Per-run music changes (a modifier's doing): `tempo` is a multiplier on the beat. Reset with { tempo: 1 }. */
 export function setMusicStyle({ tempo = 1 } = {}) { music.tempo = Math.max(0.6, Math.min(1.6, +tempo || 1)); }

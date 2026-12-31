@@ -8,7 +8,7 @@
 // A step is a sixteenth of the game's bar; 8 steps are one bar of the carol, so its quarter note is 2 steps.
 // Tunes are "note length" pairs, `.` is a rest and `|` only marks the bars. Chords change every 4 steps.
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-const midi = (s) => 12 * (+s[s.length - 1] + 1) + NOTE[s[0]] + (s[1] === '#' ? 1 : 0);
+export const midi = (s) => 12 * (+s[s.length - 1] + 1) + NOTE[s[0]] + (s[1] === '#' ? 1 : 0);
 const CHORDS = { C: [48, 0, 4, 7], F: [41, 0, 4, 7], G: [43, 0, 4, 7], D: [38, 0, 4, 7], E: [40, 0, 4, 7], Am: [45, 0, 3, 7], Dm: [38, 0, 3, 7], Em: [40, 0, 3, 7] };
 
 const jingleA = 'E5 2 E5 2 E5 4 | E5 2 E5 2 E5 4 | E5 2 G5 2 C5 3 D5 1 | E5 8 | F5 2 F5 2 F5 3 F5 1 | F5 2 E5 2 E5 2 E5 1 E5 1 |';
@@ -26,16 +26,20 @@ export const CAROLS = [
     chords: 'Am Am Am Am F E Am Dm E E Am Am F E Am Dm E E Dm Dm C G Am Am G G C C Am E Am Am G G C C Am E Am Am' },
 ];
 
-// the three tunes end to end, one entry per step
-const LEAD = [], CHORD = [];
-for (const c of CAROLS) {
-  const p = c.tune.replace(/\|/g, ' ').trim().split(/\s+/);
-  for (let i = 0; i < p.length; i += 2) { const len = +p[i + 1]; LEAD.push(p[i] === '.' ? null : { m: midi(p[i]), len }); for (let k = 1; k < len; k++) LEAD.push(null); }
-  for (const n of c.chords.split(' ')) for (let k = 0; k < 4; k++) CHORD.push(CHORDS[n]);
+// tunes end to end, one entry per step (also used by auld.js)
+export function sequence(tunes) {
+  const LEAD = [], CHORD = [];
+  for (const c of tunes) {
+    const p = c.tune.replace(/\|/g, ' ').trim().split(/\s+/);
+    for (let i = 0; i < p.length; i += 2) { const len = +p[i + 1]; LEAD.push(p[i] === '.' ? null : { m: midi(p[i]), len }); for (let k = 1; k < len; k++) LEAD.push(null); }
+    for (const n of c.chords.split(' ')) for (let k = 0; k < 4; k++) CHORD.push(CHORDS[n]);
+  }
+  return { lead: LEAD, chord: CHORD };
 }
+const { lead: LEAD, chord: CHORD } = sequence(CAROLS);
 export const CAROL_STEPS = LEAD.length;
 
-const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+export const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 /** One step of the music at Heat level `h` (0-3). `tone`, `noise`, `bus` and `at` come from the sequencer in audio.js. */
 export function carolStep(step, at, h, { tone, noise, bus }) {

@@ -23,7 +23,7 @@ Vanilla JS (ES modules) + Canvas 2D + WebAudio. All art is drawn in code and all
 | `js/config.js` | All tuning as plain data: meter, Heat, timing, the five rack spots |
 | `js/content/characters.js` | Roster data plus the parametric cartoon rig (front view, back view, centaur body), reactions, per-character body language (`MOTIONS`) |
 | `js/content/maps.js` | The three maps (`MAPS`); each is `{ id, name, draw(ctx, L, env) }`. Plus `ARENAS` / `DAILY_ARENA`: the Grand Casino Arena, used only for the official Daily |
-| `js/season/`, `css/christmas.css` | **Christmas Edition** (looks, words and sound only): `season.js` the switch and copy, `carols.js` the music and sounds, `festive.js` decorations and Santa hats, `winter.js` the snowy rooftop, `page.js` stylesheet and flurry. See "Christmas Edition" |
+| `js/season/`, `css/christmas.css`, `css/newyear.css` | **Seasonal editions** (looks, words and sound only): `season.js` the switch and copy, `page.js` stylesheet and flurry. Christmas: `carols.js`, `festive.js`, `winter.js`. New Year's: `auld.js`, `newyear.js`, `balldrop.js`. See "Seasonal editions" |
 | `js/content/modifiers.js` | The modifier library (data + isolated hooks), `CLASSIC`, `checkLibrary` |
 | `js/content/distance.js` | **Daily Distance stages** (distance, label, landmark) and the difficulty curve by distance; `stageView` (camera/framing per stage), `distanceHeadline` |
 | `js/content/dailies.js` | Daily modifier rotation (pinned days, weighted pick). **Unused since Daily Distance**: only `pinnedMapId` is read. Kept for when daily modifiers return |
@@ -286,15 +286,30 @@ Presentation only (distance replay hash and Quick Play 400-game hash unchanged).
 - **Share:** text `🏀 HEAT CHECK! DAILY #n` / `📏 52 FT · 11 SHOTS[ · NEW BEST]` / squares / `🔥 n-DAY STREAK` / `Can you beat me? <link>`; full court `🏆 FULL COURT ✓` / `I beat today's challenge. Can you?`. The image is `renderDailyCard` in `share.js`: velvet, brass frame, event name, character in a pool of light, distance hero, shots survived, streak pill, the walk back in gold, `CAN YOU BEAT ME?`.
 - **Analytics:** `daily_completed.newBest`; `share_clicked` gains `distance`, `newBest`, `completed` (GA4: `new_personal_best`, `daily_distance_reached`, `daily_full_court_made`). Verified each fires once (share_clicked once per open and once per copy/send, by design).
 
-## Christmas Edition (Dec 24 2026, seasonal)
+## Seasonal editions
 
-- **One switch:** `XMAS` in `js/season/season.js`. Off = `ENABLED = false` and deploy. No end date: it stays up until the owner says so (their decision). Compare on localhost with `?season=off` / `?season=on`. With it off, scenes are pixel-identical to before (40 scenes checked).
+**One switch:** `SEASON` in `js/season/season.js`: `'newyear'`, `'christmas'` or `'off'`. No end date: a season stays up until the owner says so. Code asks `NYE`, `XMAS`, or `SEASONAL` for either. Compare on localhost with `?season=newyear|christmas|off`. Looks, words and sound only: never rules, the Daily schedule, map ids, storage or analytics.
+
+**To end a season:** set `SEASON = 'off'`; in `site.json` set `"icons": "site"`, `"title": "Heat Check! — 25 shots. No aiming. No excuses."`, `shareImage` path `site/share.png` with alt `Heat Check! A flaming basketball next to the game's logo.`; run `build.py`.
+
+### New Year's 2027 (Dec 31 2026)
+
+- Built hook for hook on the Christmas Edition, so with it off (or on Christmas) every scene is pixel-identical and outcome digests match.
+- **Maps:** gym with the lights down (mirror balls, foil 2027), beach at midnight (the moon wears 2027 glasses), casino in black tie, and `rooftop` (same id) as the Ball Drop Rooftop: a basketball slides down a tower on a 27 s loop and the sign flips 2026 to 2027. Fireworks are only ever drawn behind the crowd and hoop.
+- **Party gear** is per character in `GEAR` (`newyear.js`), drawn in head space like the Santa hats: the Knight's plume stuffed into a party hat, Tech Guy's 2027 glasses (pushed up, so his eyes and brows still show) and a clock stuck on 11:59, Himmy's star boppers, and the Dark Horse's party hat, worn far enough forward to be a unicorn's horn. Nobody mentions it.
+- **The ball** is silver and midnight blue, never gold: gold is the money ball. The meter only gets frame trim, as at Christmas.
+- **Music** (`auld.js`): Auld Lang Syne and Ode to Joy, both public domain, on the carols' sequencer. `dressPartySounds` follows the same rule as `dressSounds`.
+- Icons: `python3 tools/make_site_images.py newyear`. `site/share-newyear.png` was rendered from the game's own drawing code.
+
+### Christmas Edition (Dec 24 2026)
+
+- Its flag is `XMAS`. With it off, scenes are pixel-identical to before (40 scenes checked).
 - **Looks, words and sound only.** Rules, Daily schedule, map ids, storage and analytics are untouched; outcome digests are identical. The Midnight Rooftop (`rooftop`, same id) becomes the Christmas Rooftop; nothing was added to `MAPS`, because the Daily picks by position there.
 - **Music and sounds** (`carols.js`): Jingle Bells, Deck the Halls and God Rest Ye Merry in a loop, melodies long out of copyright, synthesized like everything else. Same tempo, Heat tiers and filter as the usual music. Only use public-domain tunes. `dressSounds` layers bells on the usual effects, always after the original and never before the rim; it replaces only the end-of-game fanfares and the beat-the-Daily one, which hold the music back while they play.
 - **Santa hats** are per character in `HATS` (`festive.js`), drawn inside the head's space in `drawCharacter`, so every view, portrait and share card has them. The Knight's replaces his plume. The tail falls away from the hoop, clear of the ball.
 - **The meter's zone, marker and colours are unchanged**; only its frame has gold trim and holly at the ends. Snow is always drawn under the HUD, banners and meter.
-- **Page title, link preview and app icons** are set in `site.json`, not by the switch. The Christmas icons are in `site/christmas/` (`python3 tools/make_site_images.py christmas`), chosen by `"icons"`. When the season ends, set `"icons": "site"` and put back `"title": "Heat Check! — 25 shots. No aiming. No excuses."` and `shareImage` `site/share.png` with alt `Heat Check! A flaming basketball next to the game's logo.`, then run `build.py`. The Dark Horse is only a silhouette in the Christmas image, because he is a secret unlock.
-- **To remove:** delete both paths, then every use found by searching for `XMAS`.
+- **Page title, link preview and app icons** are set in `site.json`, not by the switch. The Christmas icons are in `site/christmas/` (`python3 tools/make_site_images.py christmas`), chosen by `"icons"`; its share image is `site/share-christmas.png`. The Dark Horse is only a silhouette in the Christmas image, because he is a secret unlock.
+- **To remove an edition:** delete its files, then every use found by searching for `XMAS` (or `NYE`). `auld.js` borrows `sequence`, `midi` and `hz` from `carols.js`.
 
 ## Results and sharing
 

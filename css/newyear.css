@@ -1,0 +1,60 @@
+/* NEW YEAR'S 2027. Loaded only while js/season/season.js says so (js/season/page.js); every rule sits under html.nye.
+   Colour, trim and small ornaments only: no sizes or positions of anything you tap or read during play are changed. */
+html.nye { --navy: #1b2657; --night: #0a0f2c; --foil: #e9c97a; --foil-lo: #a87418; --silver: #e3e9f7;
+  --pennants: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='66' height='22' viewBox='0 0 66 22'%3E%3Cpath d='M0 3H66' stroke='%232b1e3a' stroke-width='2.4'/%3E%3Cg stroke='%232b1e3a' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M3 3h16l-8 16z' fill='%23ffd23f'/%3E%3Cpath d='M25 3h16l-8 16z' fill='%23e3e9f7'/%3E%3Cpath d='M47 3h16l-8 16z' fill='%233a4a96'/%3E%3C/g%3E%3C/svg%3E");
+  --bursts: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='-30 -30 60 60'%3E%3Cg opacity='.6'%3E%3Cg stroke='%23f1d58c' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M0-9V-24M0 9V24M-9 0H-24M9 0H24M6.4-6.4L17-17M-6.4 6.4L-17 17M-6.4-6.4L-17-17M6.4 6.4L17 17'/%3E%3C/g%3E%3Cg fill='%23e3e9f7'%3E%3Ccircle cx='9' cy='-22' r='1.8'/%3E%3Ccircle cx='-9' cy='22' r='1.8'/%3E%3Ccircle cx='22' cy='9' r='1.8'/%3E%3Ccircle cx='-22' cy='-9' r='1.8'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); }
+
+/* ---------- identity */
+.nye .logo .l1 { color: var(--silver); position: relative; }
+.nye .logo .l2 { color: #ffc531; }
+.nye .logo .edition { font-style: normal; font-size: clamp(14px, 4vw, 21px); line-height: 1; letter-spacing: 1.5px; text-transform: uppercase; color: #fff; background: var(--navy); border: 3px solid var(--ink); box-shadow: inset 0 0 0 2px var(--foil);
+  padding: 8px 20px 7px; margin-top: 9px; border-radius: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 50%, 100% 100%, 0 100%, 9px 50%); }
+.nye #home { background: linear-gradient(180deg, rgba(5,8,28,.4) 0%, rgba(5,8,28,0) 38%, rgba(5,8,28,0) 55%, rgba(5,8,28,.7) 100%); }
+.nye #setup, .nye #results { background: rgba(6,10,36,.52); }
+.nye .modal { background: rgba(6,10,36,.76); }
+
+/* ---------- buttons: a thin foil line inside the edge */
+.nye .btn-cool { background: linear-gradient(180deg, #3d52b0, #1d2a68); box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px rgba(227,233,247,.55); }
+.nye .btn-hot { background: linear-gradient(180deg, #ffbf3a, #e07a14); box-shadow: 0 7px 0 var(--ink), inset 0 0 0 2px rgba(255,240,190,.7); }
+.nye .btn-cool.small, .nye .btn-hot.small { box-shadow: 0 5px 0 var(--ink), inset 0 0 0 2px rgba(227,233,247,.55); }
+.nye .btn-cool:active, .nye .btn-hot:active { box-shadow: 0 2px 0 var(--ink); }
+.nye .btn-daily { background: var(--bursts) -16px -14px / 62px no-repeat, var(--bursts) calc(100% + 16px) -14px / 62px no-repeat, radial-gradient(120% 140% at 50% 0%, #2f3f96 0%, #141c4e 55%, #090d2a 100%); }
+.nye .btn-daily .kicker { color: #f0d488; }
+.nye .chip { border-color: var(--ink); color: var(--navy); }
+
+/* ---------- panels: pennants along the top, a gold and silver frame */
+.nye .panel { position: relative; padding-top: 28px; background: linear-gradient(180deg, #fffdf6, #f6efdc); box-shadow: 0 9px 0 rgba(8,12,40,.9), inset 0 0 0 3px #fff, inset 0 0 0 5px rgba(201,143,30,.45); }
+.nye .panel::before { content: ''; position: absolute; left: 14px; right: 14px; top: -5px; height: 22px; background: var(--pennants) 50% 0 / 66px 22px repeat-x; pointer-events: none; }
+.nye .res-panel.beat { background: linear-gradient(180deg, #fff6e0, #ffe7a6); }
+.nye h3 { color: var(--navy); opacity: .85; }
+.nye .card.sel { background: #ffe08a; }
+.nye .char-card:not(.sel):not(.locked) { background: linear-gradient(180deg, #dfe5f6, #fff); }
+.nye .map-card .rand { background: linear-gradient(135deg, #ffd23f, #c98f1e 40%, #2f418f 60%, #0a0f2c); }
+.nye .daily-info { background: radial-gradient(130% 160% at 50% 0%, #2c3b86, #0d1338); }
+.nye .daily-info.practice { background: #26305e; }
+
+/* ---------- HUD: same boxes, same places, midnight and gold */
+.nye .hud-box { background: #141c46; border-color: var(--silver); }
+.nye .hud-score { border-color: var(--foil); }
+.nye .hud-score.dist.final { border-color: var(--gold); }
+.nye .hud-heat.h2 { background: #a8480a; } .nye .hud-heat.h3 { background: #c81e10; }
+.nye .icon-btn { box-shadow: inset 0 0 0 2px rgba(201,143,30,.6); }
+
+/* ---------- results, streak, leaderboard */
+.nye .res-score b { color: #ffb21f; }
+.nye .res-score.beat b { color: var(--gold); }
+.nye .res-title { color: var(--navy); }
+.nye .badge, .nye .res-coach { background: var(--navy); }
+.nye .stat { border-color: var(--navy); }
+.nye .dchip { border-color: var(--navy); }
+.nye .lb-list { border-color: var(--navy); }
+.nye .lb-row { border-bottom-color: #e2e6f2; }
+.nye .lb-row.you { background: linear-gradient(90deg, #ffe08a, #ffd23f); }
+.nye .lb-note { background: #e4e9f8; }
+.nye .toast { background: #fffdf6; border-color: var(--ink); box-shadow: 0 6px 0 #c98f1e; }
+
+/* ---------- the confetti between screens (page.js) */
+.confetti-sweep { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; }
+.confetti-sweep i { position: absolute; top: -20px; border-radius: 1px; opacity: 0; animation: confetti-fall .8s ease-in both; }
+@keyframes confetti-fall { 15% { opacity: .95; } to { transform: translate(30px, calc(100vh + 40px)) rotate(540deg) rotateX(500deg); opacity: .3; } }
+@media (max-height: 520px) { .nye .tagline { position: relative; } .nye .logo .edition { align-self: center; margin: 0; font-size: 12px; padding: 6px 14px; } .nye .panel { padding-top: 24px; } }

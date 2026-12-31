@@ -2,6 +2,7 @@
 
     python3 tools/make_site_images.py              the usual icons and share image, into site/
     python3 tools/make_site_images.py christmas    the Christmas icons only, into site/christmas/
+    python3 tools/make_site_images.py newyear      the New Year's icons only, into site/newyear/
 
 Which set the site uses is "icons" in site.json.
 
@@ -26,6 +27,9 @@ FLAME = [(-.36, .20), (-.43, -.05), (-.31, -.30), (-.25, -.13), (-.12, -.50), (-
 
 PINE_TOP, PINE_BOTTOM = (38, 122, 82), (12, 56, 42)   # the Christmas icons' background
 HAT, HAT_DARK, FUR = (222, 40, 58), (168, 22, 44), (255, 250, 242)
+
+
+NIGHT_TOP, NIGHT_BOTTOM, PARTY, FOIL = (44, 60, 140), (10, 15, 44), (58, 78, 176), (227, 233, 247)   # the New Year's icons
 
 
 def gradient(w, h, top=BG_TOP, bottom=BG_BOTTOM):
@@ -98,17 +102,32 @@ def santa_hat(img, cx, cy, u):
     blob(.42, -.09, .085, FUR)
 
 
-def icon(size, scale, rounded=False, christmas=False):
+def party_hat(img, cx, cy, u):
+    """A striped party hat on the ball that mark() draws with the same numbers. Few, fat shapes, like the Santa hat."""
+    d, lw = ImageDraw.Draw(img), max(2, round(u * .045))
+    a, b, tip = (-.21, -.07), (.21, -.07), (.05, -.43)
+    mix = lambda p, q, t: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+    at = lambda pts: [(cx + x * u, cy + y * u) for x, y in pts]
+    d.polygon(at([a, b, tip]), fill=PARTY)
+    for lo, hi in ((.10, .32), (.54, .76)):   # two gold stripes, slanting up to the right
+        d.polygon(at([mix(a, tip, lo), mix(b, tip, lo + .08), mix(b, tip, hi + .08), mix(a, tip, hi)]), fill=GOLD)
+    edge = at([a, b, tip])
+    d.line(edge + edge[:2], fill=INK, width=lw, joint='curve')
+    for r, fill in ((.095 + .045, INK), (.095, FOIL)):
+        d.ellipse([cx + (tip[0] - r) * u, cy + (tip[1] - r) * u, cx + (tip[0] + r) * u, cy + (tip[1] + r) * u], fill=fill)
+
+
+def icon(size, scale, rounded=False, season=None):
     s = size * SS
-    img = gradient(s, s, PINE_TOP, PINE_BOTTOM) if christmas else gradient(s, s)
+    img = gradient(s, s, *{'christmas': (PINE_TOP, PINE_BOTTOM), 'newyear': (NIGHT_TOP, NIGHT_BOTTOM)}.get(season, (BG_TOP, BG_BOTTOM)))
     u = s * scale
-    if christmas:   # no flames: red on a red hat turns to mush at small sizes. A warm glow keeps the heat
+    if season:   # no flames: red on a red hat turns to mush at small sizes. A warm glow keeps the heat
         cx, cy = s / 2 - .05 * u, s / 2 + .08 * u
         glow = Image.new('L', (s, s), 0)
         ImageDraw.Draw(glow).ellipse([s / 2 - .42 * u, s / 2 - .42 * u, s / 2 + .42 * u, s / 2 + .42 * u], fill=150)
         img.paste(Image.new('RGB', (s, s), GOLD), (0, 0), glow.filter(ImageFilter.GaussianBlur(.12 * u)))
         mark(img, cx, cy, u, flames=False)
-        santa_hat(img, cx, cy - .05 * u, u)
+        (santa_hat if season == 'christmas' else party_hat)(img, cx, cy - .05 * u, u)
     else:
         mark(img, s / 2, s * .52, u)
     img = img.resize((size, size), Image.LANCZOS)
@@ -144,23 +163,23 @@ def share_image(w=1200, h=630):
     return img.resize((w, h), Image.LANCZOS)
 
 
-def icons(out, christmas=False):
+def icons(out, season=None):
     out.mkdir(exist_ok=True)
-    icon(512, .86, christmas=christmas).save(out / 'icon-512.png', optimize=True)
-    icon(192, .86, christmas=christmas).save(out / 'icon-192.png', optimize=True)
-    icon(512, .70 if christmas else .62, christmas=christmas).save(out / 'icon-maskable-512.png', optimize=True)   # art inside the centre 80%: any mask shape is safe
-    icon(180, .80, christmas=christmas).save(out / 'apple-touch-icon.png', optimize=True)
-    icon(96, .92, True, christmas).save(out / 'favicon.png', optimize=True)
-    icon(64, .92, True, christmas).save(out / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
+    icon(512, .86, season=season).save(out / 'icon-512.png', optimize=True)
+    icon(192, .86, season=season).save(out / 'icon-192.png', optimize=True)
+    icon(512, .70 if season else .62, season=season).save(out / 'icon-maskable-512.png', optimize=True)   # art inside the centre 80%: any mask shape is safe
+    icon(180, .80, season=season).save(out / 'apple-touch-icon.png', optimize=True)
+    icon(96, .92, True, season).save(out / 'favicon.png', optimize=True)
+    icon(64, .92, True, season).save(out / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48)])
 
 
 def main():
-    christmas = sys.argv[1:] == ['christmas']
-    if sys.argv[1:] and not christmas:
-        raise SystemExit('make_site_images.py: the only option is "christmas"')
-    out = OUT / 'christmas' if christmas else OUT
-    icons(out, christmas)
-    if not christmas:
+    season = sys.argv[1] if sys.argv[1:] else None
+    if sys.argv[1:] not in ([], ['christmas'], ['newyear']):
+        raise SystemExit('make_site_images.py: the only options are "christmas" and "newyear"')
+    out = OUT / season if season else OUT
+    icons(out, season)
+    if not season:
         share_image().save(OUT / 'share.png', optimize=True)
     for p in sorted(p for p in out.iterdir() if p.is_file()):
         print(f'{p.name:26} {p.stat().st_size / 1024:6.1f} KB')

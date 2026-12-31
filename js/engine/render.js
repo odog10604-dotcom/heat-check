@@ -2,8 +2,9 @@
 import { CONFIG, HEAT_LEVELS } from '../config.js';
 import { drawCharacter, stylePose } from '../content/characters.js';
 import { OUT, rr, circ, fillStroke, outlineText, clamp, lerp, FONT } from './draw.js';
-import { XMAS } from '../season/season.js';
+import { XMAS, NYE } from '../season/season.js';
 import { candy, garland, snowCap, snowfall, PINE } from '../season/festive.js';
+import { foilPole, tinsel, star, confetti, GOLD, SILVER } from '../season/newyear.js';
 
 // How far the background slides either way as you walk the arc (world units). The camera orbits the hoop, so the
 // far wall moves the same way you walk: left corner -> right corner slides the background to the right.
@@ -60,11 +61,13 @@ export function drawBall(ctx, x, y, r, rot, { money = false, fire = false, alpha
   const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r);
   if (money) { g.addColorStop(0, '#fff7b8'); g.addColorStop(0.6, '#ffc928'); g.addColorStop(1, '#d98a00'); }
   else if (XMAS) { g.addColorStop(0, '#ff8d7a'); g.addColorStop(0.6, '#dc2b3e'); g.addColorStop(1, '#9c1428'); }
+  else if (NYE) { g.addColorStop(0, '#ffffff'); g.addColorStop(0.6, '#d5ddf2'); g.addColorStop(1, '#8e9ccb'); }
   else { g.addColorStop(0, '#ffbd6b'); g.addColorStop(0.6, '#f47a1c'); g.addColorStop(1, '#c9530a'); }
   circ(ctx, 0, 0, r); ctx.fillStyle = g; ctx.fill();
   ctx.save(); ctx.clip(); ctx.rotate(rot);
   if (XMAS && !money) { ctx.fillStyle = '#1f8a55'; for (const s of [-1, 1]) { circ(ctx, s * r * 1.25, 0, r); ctx.fill(); } }   // the Christmas ball: red, evergreen side panels, cream seams
-  ctx.strokeStyle = money ? '#b33a2e' : XMAS ? '#fff3dc' : OUT; ctx.lineWidth = Math.max(1.4, r * 0.13);
+  if (NYE && !money) { ctx.fillStyle = '#2f418f'; for (const s of [-1, 1]) { circ(ctx, s * r * 1.25, 0, r); ctx.fill(); } }      // New Year's: silver, midnight side panels. Never gold: that's the money ball
+  ctx.strokeStyle = money ? '#b33a2e' : XMAS ? '#fff3dc' : NYE ? '#1b2657' : OUT; ctx.lineWidth = Math.max(1.4, r * 0.13);
   ctx.beginPath(); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.moveTo(0, -r); ctx.lineTo(0, r); ctx.stroke();
   ctx.beginPath(); ctx.arc(-r * 1.25, 0, r, -1, 1); ctx.stroke(); ctx.beginPath(); ctx.arc(r * 1.25, 0, r, Math.PI - 1, Math.PI + 1); ctx.stroke();
   ctx.restore();
@@ -98,6 +101,7 @@ function hoopBack(ctx, L, swish, t) {
   ctx.beginPath(); ctx.moveTo(px, gy + 2); ctx.lineTo(px, y - 30); ctx.lineTo(bcx + sd * hw * 0.5, y - 46);
   ctx.strokeStyle = OUT; ctx.lineWidth = 15; ctx.stroke(); ctx.strokeStyle = '#7d7f96'; ctx.lineWidth = 9; ctx.stroke();
   if (XMAS) candy(ctx, () => { ctx.beginPath(); ctx.moveTo(px, gy + 2); ctx.lineTo(px, y - 30); ctx.lineTo(bcx + sd * hw * 0.5, y - 46); }, 9);
+  if (NYE) foilPole(ctx, () => { ctx.beginPath(); ctx.moveTo(px, gy + 2); ctx.lineTo(px, y - 30); ctx.lineTo(bcx + sd * hw * 0.5, y - 46); }, 9);
   rr(ctx, px - 24, gy - 12, 48, 18, 6); fillStroke(ctx, '#55576e', 3);
   // backboard: a thin slab from the corners, a full rectangle from the top of the key
   const quad = (k, top, bot) => { ctx.beginPath(); ctx.moveTo(bcx - hw * k, top + shift(-1)); ctx.lineTo(bcx + hw * k, top + shift(1)); ctx.lineTo(bcx + hw * k, bot + shift(1)); ctx.lineTo(bcx - hw * k, bot + shift(-1)); ctx.closePath(); };
@@ -108,6 +112,10 @@ function hoopBack(ctx, L, swish, t) {
     if (hw > 24) { garland(ctx, a, ya + 2, b, yb + 2, 6, { w: 9, t, bow: false, lights: 20 }); }
     else snowCap(ctx, a, (ya + yb) / 2, b - a, 7);
     snowCap(ctx, px - 25, gy - 11, 50, 5);
+  }
+  if (NYE && hw > 24) {   // the year, small, on the board above the target square, and nothing over the square itself
+    ctx.save(); ctx.transform(1, (shift(1) - shift(-1)) / (hw * 2), 0, 1, bcx, y - 80 + (shift(1) + shift(-1)) / 2); ctx.scale(hw / 62, 1);
+    ctx.font = `900 25px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c08a1c'; ctx.fillText('2027', 0, 1); for (const s of [-1, 1]) star(ctx, s * 45, 0, 6.5, GOLD, 1.4); ctx.restore();
   }
   // rim back half + back net
   netPath(ctx, L, swish, t, false);
@@ -247,7 +255,7 @@ function drawIntro(ctx, L, c) {
   const y = L.h * 0.36, sc = 0.94 + 0.06 * sm(u / 0.5);
   ctx.save(); ctx.globalAlpha = ta; ctx.translate(L.w / 2, y); ctx.scale(sc, sc);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText(XMAS ? 'THE CHRISTMAS TOURNAMENT' : "TONIGHT'S MAIN EVENT", 0, -54);
+  ctx.font = `900 15px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText(XMAS ? 'THE CHRISTMAS TOURNAMENT' : NYE ? 'THE MIDNIGHT MAIN EVENT' : "TONIGHT'S MAIN EVENT", 0, -54);
   ctx.font = `900 56px ${FONT}`; ctx.shadowColor = 'rgba(255,190,90,.7)'; ctx.shadowBlur = 18; ctx.fillStyle = '#f1d58c'; ctx.fillText('HEAT CHECK!', 0, 0); ctx.shadowBlur = 0;
   ctx.font = `900 20px ${FONT}`; ctx.fillStyle = '#e9c97a'; ctx.fillText('D A I L Y   D I S T A N C E', 0, 48);
   ctx.font = `900 14px ${FONT}`; ctx.fillStyle = '#b89a5e'; ctx.fillText('YOUR ONE OFFICIAL RUN  ·  ONE MISS = DONE', 0, 78);
@@ -274,6 +282,7 @@ function drawRack(ctx, L, c) {
   rr(ctx, x - 44, gy - 92, 88, 9, 4); fillStroke(ctx, '#e83f5b', 3);
   rr(ctx, x - 44, gy - 50, 88, 7, 3); fillStroke(ctx, '#c9cbe0', 3);
   if (XMAS) garland(ctx, x - 42, gy - 82, x + 42, gy - 82, 9, { w: 8, t: c.time, bow: false, lights: 17 });
+  if (NYE) tinsel(ctx, x - 42, x + 42, gy - 82, 15, c.time);
 }
 
 const TRAIL = [null, '255,210,80', '255,140,40', '255,80,20'];
@@ -335,8 +344,9 @@ function drawMeter(ctx, L, c) {
   }
   rr(ctx, x - 7, y - h / 2 - 7, w + 14, h + 14, h / 2 + 7); ctx.fillStyle = OUT; ctx.fill();
   if (heat > 0) { ctx.strokeStyle = hc; ctx.lineWidth = 3; ctx.stroke(); }
-  else if (XMAS) { ctx.strokeStyle = '#e9c97a'; ctx.lineWidth = 2.5; ctx.stroke(); }
+  else if (XMAS || NYE) { ctx.strokeStyle = '#e9c97a'; ctx.lineWidth = 2.5; ctx.stroke(); }
   if (XMAS) for (const s of [-1, 1]) holly(ctx, s < 0 ? x - 6 : x + w + 6, y - h / 2 - 5, s);   // outside the bar's ends: nothing over the zone or the marker, and nothing moves
+  if (NYE) for (const s of [-1, 1]) { const ex = s < 0 ? x - 6 : x + w + 6; star(ctx, ex, y - h / 2 - 5, 10, GOLD, 2); star(ctx, ex + s * 9, y - h / 2 + 7, 5.5, SILVER, 1.6); }   // likewise
   rr(ctx, x, y - h / 2, w, h, h / 2); ctx.fillStyle = '#4a3b66'; ctx.fill();
   ctx.save(); ctx.clip();
   // travelled portion
@@ -459,6 +469,7 @@ export function drawScene(ctx, L, scene) {
   }
   hoop((H) => hoopFront(ctx, H, swish, t));
   if (scene.map.snow) snowfall(ctx, L.w, L.h, t, 16, { heat, size: 1.7, alpha: 0.5, front: true });   // a few big flakes nearer the camera; the HUD, banners and meter are drawn over them
+  if (NYE) confetti(ctx, L.w, L.h, t, 12, { heat, size: 1.35, alpha: 0.6, front: true });                                 // likewise: about half a dozen pieces at a time
   if (c) drawParticles(ctx, c.particles, false);
   if (c && c.mod.draws) c.mod.fire('draw', { layer: 'scene', g: ctx, L, t });
   ctx.restore();                                   // end of camera (shake + kick): everything below stays steady
